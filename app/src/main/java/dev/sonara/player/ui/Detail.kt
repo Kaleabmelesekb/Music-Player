@@ -115,6 +115,8 @@ fun RouteScreen(vm: MusicViewModel, route: Route, modifier: Modifier = Modifier)
             )
         }
         Route.Equalizer -> EqualizerScreen(vm, modifier)
+        Route.Search -> SearchScreen(vm, modifier)
+        Route.Settings -> SettingsScreen(vm, modifier)
     }
 }
 

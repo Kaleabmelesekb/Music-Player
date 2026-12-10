@@ -48,6 +48,10 @@ class Store(context: Context) {
             smoothPause = getBool("s_smooth", d.smoothPause),
             resumeLong = getBool("s_resume_long", d.resumeLong),
             autoPip = getBool("s_auto_pip", d.autoPip),
+            crossfadeSec = getInt("s_xfade", d.crossfadeSec),
+            dynamicColor = getBool("s_dynamic", d.dynamicColor),
+            bgVideo = getBool("s_bg_video", d.bgVideo),
+            seekStepSec = getInt("s_seek_step", d.seekStepSec),
         )
     }
 
@@ -65,6 +69,10 @@ class Store(context: Context) {
             .putBoolean("s_smooth", s.smoothPause)
             .putBoolean("s_resume_long", s.resumeLong)
             .putBoolean("s_auto_pip", s.autoPip)
+            .putInt("s_xfade", s.crossfadeSec)
+            .putBoolean("s_dynamic", s.dynamicColor)
+            .putBoolean("s_bg_video", s.bgVideo)
+            .putInt("s_seek_step", s.seekStepSec)
             .apply()
     }
 

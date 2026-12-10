@@ -34,6 +34,8 @@ sealed interface Route {
     data class FolderPage(val path: String) : Route
     data class Smart(val kind: SmartKind) : Route
     data object Equalizer : Route
+    data object Search : Route
+    data object Settings : Route
 }
 
 enum class SmartKind(val title: String) { Favorites("Favorites"), RecentlyAdded("Recently added"), MostPlayed("Most played"), RecentlyPlayed("Recently played") }
@@ -252,6 +254,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     // -- navigation and sheets -------------------------------------------------------------------------------
 
+    /** 0 Home, 1 Music, 2 Videos. Search and settings are pages above these, opened from the top bar. */
     var tab by mutableIntStateOf(0)
     val stack = mutableStateListOf<Route>()
     var nowPlayingOpen by mutableStateOf(false)

@@ -108,6 +108,14 @@ data class Settings(
     val resumeLong: Boolean = true,
     /** Videos shrink to a floating window when you leave the app. */
     val autoPip: Boolean = true,
+    /** Seconds over which one song fades into the next. 0 is off. */
+    val crossfadeSec: Int = 0,
+    /** Use the colours of the wallpaper on Android 12 and later. */
+    val dynamicColor: Boolean = false,
+    /** Keep a video's sound playing when the app is left or the screen turns off. */
+    val bgVideo: Boolean = false,
+    /** How far a double tap or a skip button jumps in a video, in seconds. */
+    val seekStepSec: Int = 10,
 )
 
 enum class SongSort(val label: String) {

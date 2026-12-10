@@ -196,7 +196,7 @@ private fun VideoRow(v: Video, position: Long, watched: Boolean, onClick: () -> 
 
 /** Preview picture with the length in a corner and a progress line along the bottom for half-watched videos. */
 @Composable
-private fun VideoThumb(v: Video, modifier: Modifier, position: Long, watched: Boolean, shape: RoundedCornerShape) {
+fun VideoThumb(v: Video, modifier: Modifier, position: Long, watched: Boolean, shape: RoundedCornerShape) {
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(VideoThumbs.cached(v.id), v.id) {
         if (value == null) value = VideoThumbs.load(ctx, v.id)

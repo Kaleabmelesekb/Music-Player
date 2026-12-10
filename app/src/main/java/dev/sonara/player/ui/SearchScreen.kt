@@ -17,8 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
@@ -34,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +57,13 @@ fun SearchScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val q = query.trim()
+    val videos by vm.videos.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val videoHits = remember(q, videos) {
+        if (q.isEmpty()) emptyList() else videos.filter { it.title.contains(q, true) }.take(20)
+    }
+    val focus0 = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { try { focus0.requestFocus() } catch (_: Throwable) {} }
 
     val songHits = remember(q, songs) {
         if (q.length < 1) emptyList() else songs.filter {
@@ -71,8 +81,8 @@ fun SearchScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         item {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("Songs, albums, artists") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                placeholder = { Text("Songs, albums, artists, videos") },
+                leadingIcon = { IconButton(onClick = { vm.back() }) { Icon(Icons.Rounded.ArrowBack, "Back") } },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear") }
                 },
@@ -81,7 +91,8 @@ fun SearchScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 keyboardActions = KeyboardActions(onSearch = { vm.rememberSearch(q); focus.clearFocus() }),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .focusRequester(focus0),
             )
         }
 
@@ -100,9 +111,9 @@ fun SearchScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     }
                 }
             } else {
-                item { EmptyState(Icons.Rounded.Search, "Find anything", "Search your whole library by song, album or artist.") }
+                item { EmptyState(Icons.Rounded.Search, "Find anything", "Search songs, albums, artists and videos.") }
             }
-        } else if (songHits.isEmpty() && albumHits.isEmpty() && artistHits.isEmpty()) {
+        } else if (songHits.isEmpty() && albumHits.isEmpty() && artistHits.isEmpty() && videoHits.isEmpty()) {
             item { EmptyState(Icons.Rounded.Search, "Nothing found", "No matches for “$q”.") }
         } else {
             if (artistHits.isNotEmpty()) {
@@ -133,6 +144,31 @@ fun SearchScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(albumHits, key = { "al-${it.id}-${it.title}" }) { al ->
                             AlbumCard(al, onClick = { vm.rememberSearch(q); vm.go(Route.AlbumPage(al.id, al.title)) })
+                        }
+                    }
+                }
+            }
+            if (videoHits.isNotEmpty()) {
+                item { SectionHeader("Videos") }
+                items(videoHits, key = { "v-${it.id}" }) { v ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.rememberSearch(q); dev.sonara.player.VideoActivity.start(ctx, videoHits, videoHits.indexOf(v)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.foundation.layout.Box(Modifier.size(52.dp)) {
+                            Artwork(-1L, -1L, Modifier.size(52.dp), size = 64, seed = v.title)
+                            Icon(Icons.Rounded.Movie, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.align(Alignment.Center))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        androidx.compose.foundation.layout.Column {
+                            Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${fmtTime(v.durationMs)} · ${v.folder.substringAfterLast('/')}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

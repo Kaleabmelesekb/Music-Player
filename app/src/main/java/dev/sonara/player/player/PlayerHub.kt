@@ -12,6 +12,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import dev.sonara.player.data.Settings
 import dev.sonara.player.data.Song
@@ -49,6 +51,9 @@ data class PlayerUi(
     val source: String = "",
 ) {
     val hasTrack: Boolean get() = currentIndex >= 0
+
+    /** Videos play through the same player as music, with ids that cannot clash with songs. */
+    val isVideo: Boolean get() = currentId <= -2
 }
 
 data class Stats(
@@ -71,6 +76,11 @@ data class QueueEntry(
  * and the notification, the lock screen and the headset buttons all talk to the same queue.
  */
 object PlayerHub {
+    /** Media id of a video in the player, kept below -1 so it can never be mistaken for a song. */
+    fun videoMediaId(videoId: Long): String = (-videoId - 2).toString()
+
+    fun videoIdOf(mediaId: String): Long? = mediaId.toLongOrNull()?.takeIf { it <= -2L }?.let { -it - 2 }
+
     /** Tracks at least this long get their own resume point. */
     const val LONG_TRACK_MS = 15 * 60_000L
 
@@ -141,13 +151,19 @@ object PlayerHub {
     }
 
     @Synchronized
+    @androidx.annotation.OptIn(UnstableApi::class)
     fun init(context: Context) {
         if (inited) return
         inited = true
         appContext = context.applicationContext
         store = Store(appContext)
         effects = Effects(store)
-        player = ExoPlayer.Builder(appContext)
+        // The FFmpeg extension is tried after the phone's own decoders, so it only steps in for sound the phone
+        // cannot play (AC3, E-AC3, DTS, TrueHD, and so on), the most common reason a video plays without audio.
+        val renderers = DefaultRenderersFactory(appContext)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+        player = ExoPlayer.Builder(appContext, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -162,11 +178,13 @@ object PlayerHub {
         player.repeatMode = store.getInt("repeat", Player.REPEAT_MODE_OFF)
         player.playbackParameters = PlaybackParameters(store.getFloat("speed", 1f), store.getFloat("pitch", 1f))
         player.skipSilenceEnabled = store.loadSettings().skipSilence
+        crossfadeMs = store.loadSettings().crossfadeSec * 1000L
         player.addListener(listener)
         _stats.value = Stats(store.loadCounts(), store.loadRecents())
         effects.attach(player.audioSessionId)
         refresh()
         scope.launch { ticker() }
+        scope.launch { crossfadeLoop() }
     }
 
     /** Once a second: counts a play after half a song (or 30 seconds), and keeps the resume point fresh. */
@@ -185,9 +203,9 @@ object PlayerHub {
                 store.saveCounts(counts)
                 _stats.value = _stats.value.copy(counts = counts)
             }
-            if (++n % 5 == 0) {
+            if (++n % 5 == 0 && id >= 0) {
                 store.putLong("q_pos", player.currentPosition)
-                if (id >= 0 && dur >= LONG_TRACK_MS) {
+                if (dur >= LONG_TRACK_MS) {
                     val pos = player.currentPosition
                     // Within the last stretch counts as finished, so it starts over next time.
                     store.putLong("lp_$id", if (pos > dur - 15_000L) 0L else pos)
@@ -245,8 +263,51 @@ object PlayerHub {
 
     // -- starting playback -----------------------------------------------------------------------------------
 
+    /** Puts back everything a video may have changed: speed, shuffle, repeat, tracks and volume. */
+    private fun beginMusic() {
+        player.shuffleModeEnabled = store.getBool("shuffle", false)
+        player.repeatMode = store.getInt("repeat", Player.REPEAT_MODE_OFF)
+        player.playbackParameters = PlaybackParameters(store.getFloat("speed", 1f), store.getFloat("pitch", 1f))
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverrides()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .build()
+        player.volume = 1f
+    }
+
+    /** Plays [items] as a video queue. The music queue is dropped from the player but stays saved for next time. */
+    fun playVideos(items: List<MediaItem>, startIndex: Int) {
+        if (items.isEmpty()) return
+        source = "Video"
+        player.shuffleModeEnabled = false
+        player.repeatMode = Player.REPEAT_MODE_OFF
+        player.playbackParameters = PlaybackParameters(1f, 1f)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverrides()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .build()
+        player.volume = 1f
+        player.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
+        player.prepare()
+        player.play()
+        ensureService()
+        refresh()
+    }
+
+    /** Stops a video that nobody is watching and gets the player ready for music again. */
+    fun endVideo() {
+        if (!_ui.value.isVideo) return
+        player.pause()
+        player.clearMediaItems()
+        beginMusic()
+        refresh()
+    }
+
     fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean = false, from: String = "") {
         if (songs.isEmpty()) return
+        beginMusic()
         source = from
         player.shuffleModeEnabled = shuffle
         store.putBool("shuffle", shuffle)
@@ -274,6 +335,7 @@ object PlayerHub {
                     .build()
             )
             .build()
+        beginMusic()
         source = "Opened file"
         player.setMediaItem(item)
         player.prepare()
@@ -289,7 +351,7 @@ object PlayerHub {
     }
 
     fun playNext(song: Song) {
-        if (player.mediaItemCount == 0) {
+        if (player.mediaItemCount == 0 || _ui.value.isVideo) {
             playSongs(listOf(song), 0, from = "Queue")
             return
         }
@@ -298,7 +360,7 @@ object PlayerHub {
 
     fun addToQueue(songs: List<Song>) {
         if (songs.isEmpty()) return
-        if (player.mediaItemCount == 0) {
+        if (player.mediaItemCount == 0 || _ui.value.isVideo) {
             playSongs(songs, 0, from = "Queue")
             return
         }
@@ -380,6 +442,47 @@ object PlayerHub {
     /** Applies the settings that the player itself has to know about. */
     fun applySettings(s: Settings) {
         player.skipSilenceEnabled = s.skipSilence
+        crossfadeMs = s.crossfadeSec * 1000L
+    }
+
+    private var crossfadeMs = 0L
+    private var xfadeActive = false
+    private var fading = false
+
+    /**
+     * Fades the end of a song out and the start of the next one in, so songs flow into each other.
+     * It dips rather than overlaps, which keeps the playback gapless and needs no second player.
+     */
+    private suspend fun crossfadeLoop() {
+        while (true) {
+            delay(80)
+            val ms = crossfadeMs
+            if (ms <= 0L || fading || fadeJob?.isActive == true) {
+                if (xfadeActive && !fading && fadeJob?.isActive != true) { player.volume = 1f; xfadeActive = false }
+                continue
+            }
+            if (!player.isPlaying) continue
+            val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
+            val dur = player.duration
+            if (id < 0 || dur == C.TIME_UNSET || dur <= ms * 2) {
+                if (xfadeActive) { player.volume = 1f; xfadeActive = false }
+                continue
+            }
+            val pos = player.currentPosition
+            val remaining = dur - pos
+            val vol = when {
+                remaining < ms && player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE -> remaining.toFloat() / ms
+                pos < ms / 2 -> 0.15f + 0.85f * (pos.toFloat() / (ms / 2f))
+                else -> 1f
+            }.coerceIn(0f, 1f)
+            if (vol < 1f) {
+                player.volume = vol
+                xfadeActive = true
+            } else if (xfadeActive) {
+                player.volume = 1f
+                xfadeActive = false
+            }
+        }
     }
 
     /** Audiobooks, podcasts and long mixes: pick up where they were left, if the setting is on. */
@@ -463,19 +566,23 @@ object PlayerHub {
     }
 
     private suspend fun fadeOutAndPause() {
-        val v0 = player.volume
+        fading = true
+        val v0 = 1f
         for (i in 20 downTo 1) {
             player.volume = v0 * i / 20f
             delay(150)
         }
         player.pause()
         player.volume = v0
+        fading = false
     }
 
     // -- remembering the queue -------------------------------------------------------------------------------
 
     private fun saveQueue(resetPosition: Boolean) {
         val p = player
+        // A video queue must not overwrite the music queue that is waiting to be restored.
+        if ((0 until p.mediaItemCount).any { (p.getMediaItemAt(it).mediaId.toLongOrNull() ?: 0L) <= -2L }) return
         val ids = (0 until p.mediaItemCount).mapNotNull { p.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id >= 0 } }
         store.putLongList("q_ids", ids)
         store.putInt("q_idx", p.currentMediaItemIndex.coerceAtLeast(0))
@@ -488,6 +595,7 @@ object PlayerHub {
         val ids = store.getLongList("q_ids")
         val items = ids.mapNotNull { library[it]?.toMediaItem() }
         if (items.isEmpty()) return
+        beginMusic()
         val idx = store.getInt("q_idx", 0).coerceIn(0, items.lastIndex)
         player.setMediaItems(items, idx, store.getLong("q_pos", 0L))
         player.prepare()

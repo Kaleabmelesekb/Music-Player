@@ -69,10 +69,7 @@ fun LibraryScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val pager = rememberPagerState(pageCount = { TabNames.size })
     val scope = rememberCoroutineScope()
     Column(modifier) {
-        Text(
-            "Library", style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp),
-        )
+        Spacer(Modifier.height(4.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

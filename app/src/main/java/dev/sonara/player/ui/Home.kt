@@ -1,6 +1,7 @@
 package dev.sonara.player.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -34,11 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import dev.sonara.player.Route
 import dev.sonara.player.SmartKind
+import dev.sonara.player.VideoActivity
 import dev.sonara.player.player.PlayerHub
 import java.util.Calendar
 
@@ -63,62 +69,71 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val added = remember(songs) { vm.smartSongs(SmartKind.RecentlyAdded).take(15) }
     val favorites = remember(favs, songs) { vm.smartSongs(SmartKind.Favorites).take(15) }
     val totalMs = remember(songs) { songs.sumOf { it.durationMs } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val videos by vm.videos.collectAsStateWithLifecycle()
+    val positions by vm.videoPositions.collectAsStateWithLifecycle()
+    val watched by vm.watched.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.refreshVideoProgress() }
+    val continueVideos = remember(videos, positions, watched) {
+        videos.filter { (positions[it.id] ?: 0L) > 5_000L && it.id !in watched }.take(10)
+    }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp)) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)) {
                 Text(greeting, style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    "What are we playing?", style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (songs.isEmpty()) "Let's find your music" else "${songs.size} songs · ${albums.size} albums · ${fmtTotal(totalMs)}",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
         item {
-            val p = MaterialTheme.colorScheme.primary
-            Box(
+            // Looks like a search box, opens the search page.
+            Row(
                 Modifier
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Brush.linearGradient(listOf(p, p.copy(alpha = 0.55f).compositeOver(Color(0xFF16101F)))))
-                    .padding(22.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { vm.go(Route.Search) }
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Your library", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
-                    }
-                    Text(
-                        "${songs.size} songs", style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Text(
-                        "${albums.size} albums · ${fmtTotal(totalMs)}", style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { vm.shuffle(songs, "All songs") },
-                            enabled = songs.isNotEmpty(),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onPrimary, contentColor = MaterialTheme.colorScheme.primary),
+                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text("Search songs, albums, videos", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile("Shuffle all", Icons.Rounded.Shuffle, true, Modifier.weight(1f)) { vm.shuffle(songs, "All songs") }
+                    QuickTile("Favorites", Icons.Rounded.Favorite, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.Favorites)) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuickTile("Recently added", Icons.Rounded.NewReleases, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.RecentlyAdded)) }
+                    QuickTile("Most played", Icons.Rounded.TrendingUp, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.MostPlayed)) }
+                }
+            }
+        }
+        if (continueVideos.isNotEmpty()) {
+            item { SectionHeader("Continue watching", action = "Videos", onAction = { vm.selectTab(2) }) }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(continueVideos, key = { "cv-${it.id}" }) { v ->
+                        Column(
+                            Modifier
+                                .width(190.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { VideoActivity.start(ctx, continueVideos, continueVideos.indexOf(v)) },
                         ) {
-                            Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Shuffle all")
-                        }
-                        FilledTonalButton(
-                            onClick = { vm.play(vm.sorted(songs, dev.sonara.player.data.SongSort.Title), 0, "All songs") },
-                            enabled = songs.isNotEmpty(),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Color.White.copy(alpha = 0.2f),
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play")
+                            VideoThumb(v, Modifier.fillMaxWidth().height(107.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(16.dp))
+                            Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
+                            Text(
+                                "${fmtTime((positions[v.id] ?: 0L))} of ${fmtTime(v.durationMs)}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp),
+                            )
                         }
                     }
                 }
@@ -141,7 +156,7 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             item { SongRowOf(added, vm, "Recently added", ui.currentId) }
         }
         if (albums.isNotEmpty()) {
-            item { SectionHeader("Albums", action = "Library", onAction = { vm.selectTab(1) }) }
+            item { SectionHeader("Albums", action = "Music", onAction = { vm.selectTab(1) }) }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(albums.take(20), key = { it.id to it.title }) { a ->
@@ -160,6 +175,24 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             }
         }
         item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val bg = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (primary) fg else MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = MaterialTheme.typography.titleSmall, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
