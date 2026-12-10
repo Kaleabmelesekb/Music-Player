@@ -256,7 +256,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     // -- navigation and sheets -------------------------------------------------------------------------------
 
-    /** 0 Home, 1 Music, 2 Videos. Search and settings are pages above these, opened from the top bar. */
+    /** 0 Home, 1 Music, 2 Videos, 3 Mix. Search and settings are pages above these, opened from the top bar. */
     var tab by mutableIntStateOf(0)
     val stack = mutableStateListOf<Route>()
     var nowPlayingOpen by mutableStateOf(false)
@@ -268,6 +268,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     var actionPlaylist by mutableStateOf<Long?>(null)
     var playlistTarget by mutableStateOf<List<Song>?>(null)
     var infoSong by mutableStateOf<Song?>(null)
+    var renameSong by mutableStateOf<Song?>(null)
     var lyricsEditSong by mutableStateOf<Song?>(null)
     var newPlaylistFor by mutableStateOf<List<Long>?>(null)
     var renamePlaylistId by mutableStateOf<Long?>(null)

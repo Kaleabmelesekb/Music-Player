@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -75,6 +77,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -134,13 +138,32 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     var micGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
+    var wantSpectrum by remember { mutableStateOf(false) }
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         micGranted = ok
-        if (ok) vm.updateSettings { it.copy(showVisualizer = true) }
+        if (ok && wantSpectrum) vm.updateSettings { it.copy(showVisualizer = true) }
     }
     val spectrumOn = settings.showVisualizer && micGranted
-    LaunchedEffect(spectrumOn, ui.audioSession) {
-        if (spectrumOn && ui.audioSession > 0) PlayerHub.visualizer.start(ui.audioSession) else PlayerHub.visualizer.stop()
+    val bounceOn = settings.bounce > 0 && micGranted
+    // The beat bounce listens to the same audio tap as the spectrum, so it asks for the microphone once.
+    LaunchedEffect(Unit) {
+        if (settings.bounce > 0 && !micGranted && !PlayerHub.store.getBool("mic_asked", false)) {
+            PlayerHub.store.putBool("mic_asked", true)
+            wantSpectrum = false
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    LaunchedEffect(spectrumOn || bounceOn, ui.audioSession) {
+        if ((spectrumOn || bounceOn) && ui.audioSession > 0) PlayerHub.visualizer.start(ui.audioSession) else PlayerHub.visualizer.stop()
+    }
+    // The cover follows the kick: each reading is chased by a spring, so it swells and settles smoothly.
+    val bassEnv = remember { Animatable(0f) }
+    LaunchedEffect(bounceOn) {
+        if (bounceOn) {
+            PlayerHub.visualizer.bass.collectLatest { bassEnv.animateTo(it, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) }
+        } else {
+            bassEnv.animateTo(0f)
+        }
     }
     DisposableEffect(Unit) { onDispose { PlayerHub.visualizer.stop() } }
 
@@ -177,7 +200,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         if (lyricsMode) {
                             LyricsPane(vm, ui.currentId, position)
                         } else {
-                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying)
+                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f)
                         }
                     }
                 }
@@ -282,6 +305,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         } else if (micGranted) {
                             vm.updateSettings { it.copy(showVisualizer = true) }
                         } else {
+                            wantSpectrum = true
                             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     }) {
@@ -301,14 +325,18 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 
 /** Big cover that breathes while playing; swipe it sideways to change song. */
 @Composable
-private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean) {
+private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float) {
     val scale by animateFloatAsState(if (playing) 1f else 0.88f, spring(dampingRatio = 0.6f, stiffness = 200f), label = "scale")
     var drag by remember { mutableFloatStateOf(0f) }
     Box(
         Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .scale(scale)
+            .graphicsLayer {
+                val s = scale * (1f + bass.value * amount * 0.14f)
+                scaleX = s
+                scaleY = s
+            }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
@@ -333,16 +361,15 @@ private fun SeekBar(durationMs: Long, positionMs: Long, accent: Color) {
     val dur = durationMs.coerceAtLeast(1L)
     val shown = if (dragging) dragValue else (positionMs.toFloat() / dur).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = shown,
-            onValueChange = { dragging = true; dragValue = it },
-            onValueChangeFinished = {
+        FlatSeekBar(
+            fraction = shown,
+            onChange = { dragging = true; dragValue = it },
+            onDone = {
                 PlayerHub.seekTo((dragValue * dur).toLong())
                 dragging = false
             },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White, activeTrackColor = accent, inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-            ),
+            color = accent,
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmtTime(if (dragging) (dragValue * dur).toLong() else positionMs), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))

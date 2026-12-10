@@ -107,7 +107,9 @@ fun Artwork(
     seed: String = "",
 ) {
     val ctx = LocalContext.current
+    // The producer restarts on every new song, but the old value would stay put, so it is replaced first.
     val bmp by produceState<Bitmap?>(ArtLoader.cached(songId, albumId, size), songId, albumId, size) {
+        value = ArtLoader.cached(songId, albumId, size)
         if (value == null) value = ArtLoader.load(ctx, songId, albumId, size)
     }
     val (c1, c2) = remember(seed, albumId, songId) { placeholderColors(seed.ifEmpty { "$albumId-$songId" }) }

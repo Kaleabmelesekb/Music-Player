@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Link
@@ -126,12 +127,57 @@ class VideoSelection {
 class VideoActions(
     val share: (List<Video>) -> Unit,
     val delete: (List<Video>) -> Unit,
+    val rename: (Video) -> Unit,
 )
 
 @Composable
 private fun rememberVideoActions(vm: MusicViewModel, selection: VideoSelection): VideoActions {
     val ctx = LocalContext.current
     var pending by remember { mutableStateOf<List<Video>?>(null) }
+    var renaming by remember { mutableStateOf<Video?>(null) }
+    var newName by remember { mutableStateOf<String?>(null) }
+
+    fun applyRename(video: Video, name: String) {
+        val ok = try {
+            val old = ctx.contentResolver.query(video.uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }.orEmpty()
+            val ext = old.substringAfterLast('.', "")
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val values = android.content.ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, if (name.contains('.') || ext.isEmpty()) safe else "$safe.$ext")
+            }
+            ctx.contentResolver.update(video.uri, values, null, null) > 0
+        } catch (_: Throwable) {
+            false
+        }
+        Toast.makeText(ctx, if (ok) "Renamed" else "Could not rename this video", Toast.LENGTH_SHORT).show()
+        renaming = null
+        newName = null
+        if (ok) { selection.clear(); vm.refreshVideos() }
+    }
+    val renameLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val v = renaming
+        val n = newName
+        if (r.resultCode == android.app.Activity.RESULT_OK && v != null && n != null) applyRename(v, n) else { renaming = null; newName = null }
+    }
+    renaming?.let { video ->
+        if (newName == null) {
+            RenameDialog(
+                current = video.title,
+                onDone = { name ->
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        newName = name
+                        val pi = MediaStore.createWriteRequest(ctx.contentResolver, listOf(video.uri))
+                        renameLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                    } else {
+                        applyRename(video, name)
+                    }
+                },
+                onClose = { renaming = null },
+            )
+        }
+    }
     val deleteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         selection.clear()
         vm.refreshVideos()
@@ -171,6 +217,7 @@ private fun rememberVideoActions(vm: MusicViewModel, selection: VideoSelection):
                 ctx.startActivity(Intent.createChooser(send, "Share"))
             },
             delete = { list -> pending = list },
+            rename = { v -> renaming = v },
         )
     }
 }
@@ -234,6 +281,7 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 IconButton(onClick = { selection.clear() }) { Icon(Icons.Rounded.Close, "Cancel") }
                 Text("${selection.ids.size} selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selection.ids.clear(); selection.ids.addAll(flat.map { it.id }) }) { Icon(Icons.Rounded.SelectAll, "Select all") }
+                if (chosen.size == 1) IconButton(onClick = { actions.rename(chosen[0]) }) { Icon(Icons.Rounded.Edit, "Rename") }
                 IconButton(onClick = { actions.share(chosen) }) { Icon(Icons.Rounded.Share, "Share") }
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }
@@ -368,6 +416,7 @@ fun VideoFolderScreen(vm: MusicViewModel, path: String, modifier: Modifier = Mod
                 IconButton(onClick = { selection.clear() }) { Icon(Icons.Rounded.Close, "Cancel") }
                 Text("${selection.ids.size} selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selection.ids.clear(); selection.ids.addAll(folder.videos.map { it.id }) }) { Icon(Icons.Rounded.SelectAll, "Select all") }
+                if (chosen.size == 1) IconButton(onClick = { actions.rename(chosen[0]) }) { Icon(Icons.Rounded.Edit, "Rename") }
                 IconButton(onClick = { actions.share(chosen) }) { Icon(Icons.Rounded.Share, "Share") }
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }
@@ -513,6 +562,7 @@ fun VideoThumb(
 ) {
     val ctx = LocalContext.current
     val bmp by produceState<Bitmap?>(VideoThumbs.cached(v.id), v.id) {
+        value = VideoThumbs.cached(v.id)
         if (value == null) value = VideoThumbs.load(ctx, v.id)
     }
     Box(modifier.clip(shape).background(Brush.linearGradient(placeholderColors(v.title).toList()))) {

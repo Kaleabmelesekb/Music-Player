@@ -56,14 +56,6 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val stats by PlayerHub.stats.collectAsStateWithLifecycle()
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
 
-    val greeting = remember {
-        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-            in 5..11 -> "Good morning"
-            in 12..17 -> "Good afternoon"
-            in 18..22 -> "Good evening"
-            else -> "Late night listening"
-        }
-    }
     val recent = remember(stats.recents, songs) { vm.smartSongs(SmartKind.RecentlyPlayed).take(15) }
     val mostPlayed = remember(stats.counts, songs) { vm.smartSongs(SmartKind.MostPlayed).take(15) }
     val added = remember(songs) { vm.smartSongs(SmartKind.RecentlyAdded).take(15) }
@@ -78,45 +70,7 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         videos.filter { (positions[it.id] ?: 0L) > 5_000L && it.id !in watched }.take(10)
     }
 
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)) {
-                Text(greeting, style = MaterialTheme.typography.headlineLarge)
-                Text(
-                    if (songs.isEmpty()) "Let's find your music" else "${songs.size} songs · ${albums.size} albums · ${fmtTotal(totalMs)}",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        item {
-            // Looks like a search box, opens the search page.
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable { vm.go(Route.Search) }
-                    .padding(horizontal = 18.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(12.dp))
-                Text("Search songs, albums, videos", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
-        item {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickTile("Shuffle all", Icons.Rounded.Shuffle, true, Modifier.weight(1f)) { vm.shuffle(songs, "All songs") }
-                    QuickTile("Favorites", Icons.Rounded.Favorite, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.Favorites)) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    QuickTile("Recently added", Icons.Rounded.NewReleases, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.RecentlyAdded)) }
-                    QuickTile("Most played", Icons.Rounded.TrendingUp, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.MostPlayed)) }
-                }
-            }
-        }
+    LazyColumn(modifier, contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
         if (continueVideos.isNotEmpty()) {
             item { SectionHeader("Continue watching", action = "Videos", onAction = { vm.selectTab(2) }) }
             item {

@@ -143,6 +143,8 @@ fun EqualizerScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 TextButton(onClick = { PlayerHub.setSpeedPitch(1f, 1f) }) { Text("Back to normal") }
             }
         }
+        Spacer(Modifier.height(14.dp))
+        BounceControl(vm)
     }
 }
 

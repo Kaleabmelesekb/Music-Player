@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Movie
@@ -69,6 +71,7 @@ private val tabs = listOf(
     TabSpec("Home", Icons.Rounded.Home, Icons.Outlined.Home),
     TabSpec("Music", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
     TabSpec("Videos", Icons.Rounded.Movie, Icons.Outlined.Movie),
+    TabSpec("Mix", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
 )
 
 @Composable
@@ -98,14 +101,15 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
             val route = vm.stack.lastOrNull()
             Column(Modifier.padding(pad).fillMaxSize()) {
                 when {
-                    !vm.hasPermission && route == null && vm.tab != 2 -> PermissionScreen(onRequestPermission, Modifier.fillMaxSize())
+                    !vm.hasPermission && route == null && vm.tab != 2 && vm.tab != 3 -> PermissionScreen(onRequestPermission, Modifier.fillMaxSize())
                     route != null -> RouteScreen(vm, route, Modifier.fillMaxSize())
                     else -> {
                         TopBar(vm)
                         when (vm.tab) {
                             0 -> HomeScreen(vm, Modifier.fillMaxSize())
                             1 -> LibraryScreen(vm, Modifier.fillMaxSize())
-                            else -> VideosScreen(vm, Modifier.fillMaxSize())
+                            2 -> VideosScreen(vm, Modifier.fillMaxSize())
+                            else -> MixScreen(vm, Modifier.fillMaxSize())
                         }
                     }
                 }

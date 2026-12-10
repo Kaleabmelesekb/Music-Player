@@ -7,6 +7,7 @@ import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Live spectrum bars from the output mix. Needs the record-audio permission; fails quietly without it. */
 class VisualizerHub {
@@ -21,20 +22,29 @@ class VisualizerHub {
 
     val running: Boolean get() = viz != null
 
+    private var captureSize = 1024
+    private var bassAvg = 0f
+    private var bassEnv = 0f
+    private val _bass = MutableStateFlow(0f)
+
+    /** 0 to 1: how hard the kick and low bass are hitting right now. Jumps up on a beat and falls back smoothly. */
+    val bass: StateFlow<Float> = _bass
+
     fun start(session: Int): Boolean {
         stop()
         if (session <= 0) return false
         return try {
             val v = Visualizer(session)
             val range = Visualizer.getCaptureSizeRange()
-            v.setCaptureSize(minOf(1024, range[1]).coerceAtLeast(range[0]))
+            captureSize = minOf(1024, range[1]).coerceAtLeast(range[0])
+            v.setCaptureSize(captureSize)
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
 
                 override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-                    if (fft != null) consume(fft)
+                    if (fft != null) consume(fft, samplingRate)
                 }
-            }, Visualizer.getMaxCaptureRate() / 2, false, true)
+            }, Visualizer.getMaxCaptureRate(), false, true)
             v.setEnabled(true)
             viz = v
             true
@@ -44,9 +54,21 @@ class VisualizerHub {
         }
     }
 
-    private fun consume(fft: ByteArray) {
+    private fun consume(fft: ByteArray, samplingRateMilliHz: Int) {
         val pairs = fft.size / 2
         if (pairs < 4) return
+        // Bass: roughly 40 to 150 Hz. Each bin is sampling rate / capture size wide.
+        val binHz = (samplingRateMilliHz / 1000f).coerceAtLeast(8000f) / captureSize
+        val k0 = max(1, (40f / binHz).roundToInt())
+        val k1 = (max(k0, (150f / binHz).roundToInt())).coerceAtMost(pairs - 1)
+        var bassPeak = 0f
+        for (k in k0..k1) bassPeak = max(bassPeak, hypot(fft[2 * k].toFloat(), fft[2 * k + 1].toFloat()))
+        val level = (ln(1f + bassPeak) / ln(1f + 181f)).coerceIn(0f, 1f)
+        bassAvg = bassAvg * 0.94f + level * 0.06f
+        val punch = ((level - bassAvg) * 4f).coerceIn(0f, 1f)
+        val target = (level * 0.35f + punch * 0.9f).coerceIn(0f, 1f)
+        bassEnv = if (target > bassEnv) bassEnv + (target - bassEnv) * 0.7f else bassEnv * 0.8f
+        _bass.value = bassEnv
         val usable = pairs / 2 // the low half carries the music
         val out = FloatArray(BARS)
         for (b in 0 until BARS) {
@@ -74,6 +96,9 @@ class VisualizerHub {
         }
         viz = null
         smooth.fill(0f)
+        bassAvg = 0f
+        bassEnv = 0f
+        _bass.value = 0f
         _bars.value = FloatArray(BARS)
     }
 }

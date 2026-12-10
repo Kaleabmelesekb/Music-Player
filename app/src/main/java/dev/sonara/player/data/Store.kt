@@ -42,6 +42,7 @@ class Store(context: Context) {
             minDurationSec = getInt("s_min_dur", d.minDurationSec),
             keepScreenOn = getBool("s_keep_on", d.keepScreenOn),
             showVisualizer = getBool("s_viz", d.showVisualizer),
+            bounce = getInt("s_bounce", d.bounce),
             gridAlbums = getBool("s_grid", d.gridAlbums),
             songSort = getInt("s_sort", d.songSort),
             skipSilence = getBool("s_skip", d.skipSilence),
@@ -63,6 +64,7 @@ class Store(context: Context) {
             .putInt("s_min_dur", s.minDurationSec)
             .putBoolean("s_keep_on", s.keepScreenOn)
             .putBoolean("s_viz", s.showVisualizer)
+            .putInt("s_bounce", s.bounce)
             .putBoolean("s_grid", s.gridAlbums)
             .putInt("s_sort", s.songSort)
             .putBoolean("s_skip", s.skipSilence)

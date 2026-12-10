@@ -616,7 +616,8 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     val shown = scrub ?: (position.toFloat() / dur).coerceIn(0f, 1f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 14.sp)
-                        SeekBar(
+                        FlatSeekBar(
+                            color = Color(0xFF4DA3FF),
                             fraction = shown,
                             onChange = { scrub = it },
                             onDone = {
@@ -697,43 +698,6 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 onDone = { name -> panel = null; activity.renameCurrent(name) },
                 onClose = { panel = null },
             )
-        }
-    }
-}
-
-/** A thin flat bar with a small round handle, like MX Player's, instead of the chunky Material slider. */
-@Composable
-private fun SeekBar(fraction: Float, onChange: (Float) -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
-    var width by remember { mutableIntStateOf(1) }
-    val accent = MaterialTheme.colorScheme.primary
-    Box(
-        modifier
-            .height(40.dp)
-            .onSizeChanged { width = it.width.coerceAtLeast(1) }
-            .pointerInput(Unit) {
-                detectTapGestures { o ->
-                    onChange((o.x / width).coerceIn(0f, 1f))
-                    onDone()
-                }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> onChange((o.x / width).coerceIn(0f, 1f)) },
-                    onDragEnd = onDone,
-                    onDragCancel = onDone,
-                ) { change, _ ->
-                    onChange((change.position.x / width).coerceIn(0f, 1f))
-                    change.consume()
-                }
-            },
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val h = 3.dp.toPx()
-            val cy = size.height / 2f
-            val x = size.width * fraction.coerceIn(0f, 1f)
-            drawRect(Color.White.copy(alpha = 0.3f), Offset(0f, cy - h / 2), Size(size.width, h))
-            drawRect(accent, Offset(0f, cy - h / 2), Size(x, h))
-            drawCircle(accent, 7.dp.toPx(), Offset(x, cy))
         }
     }
 }

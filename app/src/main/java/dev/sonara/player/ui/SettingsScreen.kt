@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
@@ -108,6 +110,7 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 
         Group("Player") {
             SwitchRow("Keep screen on", "While Now Playing is open.", s.keepScreenOn) { v -> vm.updateSettings { it.copy(keepScreenOn = v) } }
+            BounceControl(vm)
             SwitchRow("Spectrum on Now Playing", "Needs microphone permission, Android requires it for audio visuals.", s.showVisualizer) { v ->
                 vm.updateSettings { it.copy(showVisualizer = v) }
             }
@@ -188,5 +191,22 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChang
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** How hard the cover bounces to the bass. Lives in Settings and on the sound page. */
+@Composable
+fun BounceControl(vm: MusicViewModel) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Text(
+            if (s.bounce == 0) "Beat bounce  off" else "Beat bounce  ${s.bounce}%",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Slider(value = s.bounce / 100f, onValueChange = { v -> vm.updateSettings { it.copy(bounce = (v * 100).roundToInt()) } })
+        Text(
+            "The cover on Now Playing swells with the kick and low bass. Needs the microphone permission, because Android only lets apps read the sound that way.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

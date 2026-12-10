@@ -1,5 +1,12 @@
 package dev.sonara.player.ui
 
+import android.app.Activity
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +31,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
@@ -56,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,6 +87,7 @@ fun Sheets(vm: MusicViewModel) {
     vm.renamePlaylistId?.let { RenamePlaylistDialog(vm, it) }
     vm.deletePlaylistId?.let { DeletePlaylistDialog(vm, it) }
     vm.infoSong?.let { SongInfoDialog(it) { vm.infoSong = null } }
+    vm.renameSong?.let { RenameSongDialog(vm, it) }
     vm.lyricsEditSong?.let { LyricsEditor(vm, it) }
 }
 
@@ -135,6 +145,7 @@ private fun SongActionsSheet(vm: MusicViewModel, song: Song) {
             ActionRow(Icons.Rounded.Person, "Go to artist", {
                 close(); vm.nowPlayingOpen = false; vm.go(Route.ArtistPage(song.artist))
             })
+            ActionRow(Icons.Rounded.DriveFileRenameOutline, "Rename", { close(); vm.renameSong = song })
             ActionRow(Icons.Rounded.Lyrics, "Lyrics", { close(); vm.lyricsEditSong = song })
             ActionRow(Icons.Rounded.Share, "Share", { close(); vm.share(song) })
             ActionRow(Icons.Rounded.Info, "Song info", { close(); vm.infoSong = song })
@@ -421,5 +432,57 @@ private fun LyricsEditor(vm: MusicViewModel, song: Song) {
                 TextButton(onClick = { close() }) { Text("Cancel") }
             }
         },
+    )
+}
+
+/** Changes the song's name and its file name. Android asks once for permission to change the file. */
+@Composable
+private fun RenameSongDialog(vm: MusicViewModel, song: Song) {
+    val ctx = LocalContext.current
+    var text by remember { mutableStateOf(song.title) }
+    var pending by remember { mutableStateOf<String?>(null) }
+
+    fun apply(name: String) {
+        val ok = try {
+            val ext = song.fileName.substringAfterLast('.', "")
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.TITLE, name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, if (ext.isEmpty()) safe else "$safe.$ext")
+            }
+            ctx.contentResolver.update(song.uri, values, null, null) > 0
+        } catch (_: Throwable) {
+            false
+        }
+        Toast.makeText(ctx, if (ok) "Renamed" else "Could not rename this song", Toast.LENGTH_SHORT).show()
+        vm.renameSong = null
+        if (ok) vm.refresh()
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val name = pending
+        if (r.resultCode == Activity.RESULT_OK && name != null) apply(name) else vm.renameSong = null
+    }
+
+    AlertDialog(
+        onDismissRequest = { vm.renameSong = null },
+        title = { Text("Rename") },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = {
+            TextButton(
+                enabled = text.isNotBlank(),
+                onClick = {
+                    val name = text.trim()
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        pending = name
+                        val pi = MediaStore.createWriteRequest(ctx.contentResolver, listOf(song.uri))
+                        launcher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                    } else {
+                        apply(name)
+                    }
+                },
+            ) { Text("Rename") }
+        },
+        dismissButton = { TextButton(onClick = { vm.renameSong = null }) { Text("Cancel") } },
     )
 }
