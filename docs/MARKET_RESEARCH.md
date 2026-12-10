@@ -50,15 +50,30 @@ No single app combines a polished, offline **music library** with a **gesture-ri
 | Audiobooks and podcasts should resume | Plexamp and Namida requests | Tracks over 15 minutes remember their place |
 | Abrupt cuts on pause | Poweramp, Namida (fades) | Short fade on play and pause, can be switched off |
 
+## Second pass: what the first build got wrong
+
+Feedback on the first build was that the layout looked amateur (five tabs) and the video player was nowhere near MX Player. Changes:
+
+| Problem | Fix |
+|---|---|
+| Five bottom tabs, search and settings buried | Three tabs (Home, Music, Videos); Search and Settings moved to the top bar; floating dock and mini player |
+| Video player lacked MX basics | Lock, aspect modes, pinch zoom, 200% volume, A-B repeat, loop, night mode, sleep timer, 0.25x to 4x speed, configurable double-tap skip, Up next queue |
+| Subtitles limited to the system defaults | Own renderer: delay both ways, size, colour, background, position, remembered per video |
+| Missing audio codecs (the classic MX complaint) | FFmpeg audio decoders for AC3, E-AC3, DTS and TrueHD |
+| Video was a separate silo | Video shares the music player: background audio, notification controls, equalizer and sleep timer all work |
+| Video library was a flat list | Folders, grid/list, sort, search, NEW and quality tags, multi-select share/delete, play a link |
+
 ## Not built yet, and why
 
 These came up repeatedly but were left out of this round rather than done badly:
 
 - **Android Auto and Chromecast**: need a media browser service and the Cast SDK; large, and not testable here.
-- **Real crossfade between tracks**: needs two players mixed together. Sonara has gapless playback and fades on pause; crossfade is the next audio feature.
+- **True overlapping crossfade**: needs two players mixed together. Sonara dips the volume out and in between songs ("Fade between songs") on top of gapless playback.
 - **Tag editing and ReplayGain**: need a tag library (taglib); Android's scoped storage also makes writing tags involved.
 - **Scrobbling, network sources (SMB, WebDAV, Jellyfin)**: need accounts and new permissions; against the "no accounts" design for now.
-- **Wider video codecs**: VLC, MX and Just Player bundle FFmpeg for odd formats. Sonara uses the phone's own decoders, so very unusual files may not play.
+- **Software video decoding**: Sonara bundles FFmpeg for audio (AC3, DTS, TrueHD), but video uses the phone's hardware decoders, so very unusual video codecs may not play.
+- **Subtitle delay for embedded tracks**: delay and styling work for loaded SRT/VTT/ASS files; embedded tracks use the system renderer.
+- **Online subtitle search**, SMB/WebDAV network browsing, and a built-in file-manager view.
 - **Auto-play when Bluetooth connects**: Plexamp users want it; needs a broadcast receiver and a background-start policy decision.
 
 ## Sources

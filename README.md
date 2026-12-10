@@ -26,21 +26,26 @@ The feature set comes from studying the best players and what their users compla
 - Resumes your queue and position after the app is closed
 - Opens audio files from file managers and browsers
 
-**Video**
-- Video library by folder or newest first, with previews, a progress bar on started videos and a tick on finished ones, and "Continue watching"
-- Gesture player: swipe the left side for brightness, the right for volume, swipe across to seek with a time preview, double-tap to skip 10 s, pinch to fill or fit, hold for 2x
-- Audio and subtitle track pickers, load your own subtitle file (SRT, VTT, ASS, TTML), one-tap speed, lock, rotate, picture-in-picture
-- Remembers where every video stopped; opens video files from file managers
+**Video** (opens in its own full-screen player, MX Player style)
+- Library by folder or all videos, grid or list, sort by newest / name / length / size, search, quality tags (1080p, 4K), NEW badges, "Continue watching", multi-select to share or delete, and play a link (files, HLS, DASH)
+- Gestures: swipe the left half for brightness, the right half for volume up to 200%, swipe across to seek with a time preview, double-tap either side to skip (5 to 30 s, your choice), long-press for 2x, pinch to zoom and pan
+- Controls: lock, aspect modes (fit, crop, stretch), rotate, A-B repeat, loop, night mode, sleep timer, speed from 0.25x to 4x, next/previous with an Up next list, file info, remaining-time toggle, clock and battery
+- Audio tracks and subtitles: embedded or your own SRT, VTT and ASS files, with delay in either direction, size, colour, background and position; remembered per video
+- AC3, E-AC3, DTS and TrueHD audio through bundled FFmpeg decoders
+- Picture-in-picture with play/pause, optional audio-only background play with notification controls, remembers where every video stopped, opens video files and links from other apps
+
+**Layout**
+- Three tabs (Home, Music, Videos) in a floating dock, a floating mini player with a progress ring, Search and Settings in the top bar
 
 **More**
 - Home-screen widget, online lyrics lookup (only when you tap it), swipe a song to play it next, save the queue as a playlist
-- Skip silence, smooth fade on play/pause, long tracks (audiobooks, podcasts) resume where you stopped
+- Fade between songs, skip silence, smooth fade on play/pause, long tracks (audiobooks, podcasts) resume where you stopped
 
 **Sound**
 - Equalizer with presets, bass boost, virtualizer and loudness boost
 
 **Look**
-- Dark, AMOLED black, light or system theme, eight accent colours
+- Dark, AMOLED black, light or system theme, eight accent colours or Material You wallpaper colours (Android 12+)
 
 ## Build
 
@@ -59,5 +64,5 @@ Every push builds the app on GitHub Actions (`.github/workflows/android.yml`) an
 app/src/main/java/dev/sonara/player/
   data/      MediaStore reader, models, LRC parser, SharedPreferences store
   player/    PlayerHub (shared ExoPlayer), PlaybackService, effects, visualizer, art loader
-  ui/        Compose screens: home, library, detail pages, now playing, equalizer, search, settings
+  ui/        Compose screens: home, library, detail pages, now playing, equalizer, search, settings, video library and the full-screen video player (`VideoActivity`)
 ```
