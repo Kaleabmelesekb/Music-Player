@@ -29,9 +29,11 @@ The feature set comes from studying the best players and what their users compla
 **Video** (opens in its own full-screen player, MX Player style)
 - Library by folder or all videos, grid or list, sort by newest / name / length / size, search, quality tags (1080p, 4K), NEW badges, "Continue watching", multi-select to share or delete, and play a link (files, HLS, DASH)
 - Gestures: swipe the left half for brightness, the right half for volume up to 200%, swipe across to seek with a time preview, double-tap either side to skip (5 to 30 s, your choice), long-press for 2x, pinch to zoom and pan
+- Layout follows MX Player: audio, subtitle and HW / HW+ / SW decoder buttons on top, a scrollable row of round shortcuts (night mode, shuffle, mute, sleep timer, A-B repeat, audio effect, equalizer, speed, screenshot, background play, rotation, loop, mirror, vertical flip, popup, bookmarks) that you can pick from with Customise Items, and side panels instead of pop-up sheets
 - Controls: lock, aspect modes (fit, crop, stretch), rotate, A-B repeat, loop, night mode, sleep timer, speed from 0.25x to 4x, next/previous with an Up next list, file info, remaining-time toggle, clock and battery
 - Audio tracks and subtitles: embedded or your own SRT, VTT and ASS files, with delay in either direction, size, colour, background and position; remembered per video
 - AC3, E-AC3, DTS and TrueHD audio through bundled FFmpeg decoders
+- Screenshot to Pictures/Sonara, bookmarks per video, rename and delete from the player, equalizer and audio effects
 - Picture-in-picture with play/pause, optional audio-only background play with notification controls, remembers where every video stopped, opens video files and links from other apps
 
 **Layout**
