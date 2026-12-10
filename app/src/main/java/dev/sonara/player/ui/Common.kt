@@ -77,10 +77,15 @@ fun fmtTime(ms: Long): String {
 
 fun fmtTotal(ms: Long): String {
     val min = ms / 60_000
-    return if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+    return when {
+        min >= 60 -> "${min / 60} h ${min % 60} min"
+        min >= 1 -> "$min min"
+        else -> "${(ms / 1000).coerceAtLeast(0)} sec"
+    }
 }
 
 fun fmtSize(bytes: Long): String = when {
+    bytes >= 1_073_741_824 -> "%.1f GB".format(bytes / 1_073_741_824.0)
     bytes >= 1_048_576 -> "%.1f MB".format(bytes / 1_048_576.0)
     bytes >= 1024 -> "%d KB".format(bytes / 1024)
     else -> "$bytes B"

@@ -125,7 +125,6 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         Column(
                             Modifier
                                 .width(190.dp)
-                                .clip(RoundedCornerShape(16.dp))
                                 .clickable { VideoActivity.start(ctx, continueVideos, continueVideos.indexOf(v)) },
                         ) {
                             VideoThumb(v, Modifier.fillMaxWidth().height(107.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(16.dp))

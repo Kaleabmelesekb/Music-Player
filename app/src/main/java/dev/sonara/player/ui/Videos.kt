@@ -58,6 +58,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -237,15 +238,15 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = showFolders && !filtering, onClick = { showFolders = true; searching = false; query = "" }, label = { Text("Folders") })
-                    FilterChip(selected = !showFolders || filtering, onClick = { showFolders = false }, label = { Text("All videos") })
+                    FilterChip(selected = showFolders && !filtering, onClick = { showFolders = true; searching = false; query = "" }, label = { Text("Folders", maxLines = 1, softWrap = false) })
+                    FilterChip(selected = !showFolders || filtering, onClick = { showFolders = false }, label = { Text("All videos", maxLines = 1, softWrap = false) })
                 }
                 IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "Search videos") }
                 IconButton(onClick = { grid = !grid }) { Icon(if (grid) Icons.Rounded.ViewList else Icons.Rounded.GridView, "Switch layout") }
                 Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.Sort, "Sort") }
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.Sort, "Sort and more") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         VideoSort.entries.forEach { s ->
                             DropdownMenuItem(
@@ -253,10 +254,19 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                                 onClick = { sortIx = s.ordinal; sortMenu = false },
                             )
                         }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Play a link") },
+                            leadingIcon = { Icon(Icons.Rounded.Link, null) },
+                            onClick = { sortMenu = false; streamDialog = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Rescan") },
+                            leadingIcon = { Icon(Icons.Rounded.Refresh, null) },
+                            onClick = { sortMenu = false; vm.refreshVideos() },
+                        )
                     }
                 }
-                IconButton(onClick = { streamDialog = true }) { Icon(Icons.Rounded.Link, "Play a link") }
-                IconButton(onClick = { vm.refreshVideos() }) { Icon(Icons.Rounded.Refresh, "Rescan") }
             }
             if (searching) {
                 OutlinedTextField(
@@ -276,7 +286,6 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         Column(
                             Modifier
                                 .width(200.dp)
-                                .clip(RoundedCornerShape(16.dp))
                                 .combinedClick { VideoActivity.start(ctx, continueList, continueList.indexOf(v)) },
                         ) {
                             VideoThumb(v, Modifier.fillMaxWidth().height(112.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(16.dp))
@@ -320,23 +329,11 @@ private fun FolderList(folders: List<VideoFolder>, header: @Composable () -> Uni
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { header() }
         items(ordered, key = { "fo-${it.path}" }) { f ->
-            val first = f.videos.firstOrNull()
             Row(
                 Modifier.fillMaxWidth().combinedClick { onOpen(f) }.padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                    if (first != null) {
-                        val appCtx = LocalContext.current.applicationContext
-                        val bmp by produceState<Bitmap?>(VideoThumbs.cached(first.id), first.id) {
-                            if (value == null) value = VideoThumbs.load(appCtx, first.id)
-                        }
-                        bmp?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    }
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Folder, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    }
-                }
+                Icon(Icons.Rounded.Folder, null, tint = Color(0xFFFFC53D), modifier = Modifier.size(52.dp).padding(horizontal = 2.dp))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

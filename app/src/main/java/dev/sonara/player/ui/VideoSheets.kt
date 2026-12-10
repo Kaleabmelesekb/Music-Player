@@ -191,7 +191,7 @@ fun CircleAction(a: QuickAction, modifier: Modifier = Modifier) {
             Modifier
                 .size(52.dp)
                 .clip(CircleShape)
-                .background(if (a.active) MaterialTheme.colorScheme.primary.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.2f)),
+                .background(if (a.active) MaterialTheme.colorScheme.primary.copy(alpha = 0.9f) else Color(0xFF2C2C2C).copy(alpha = 0.88f)),
             contentAlignment = Alignment.Center,
         ) {
             if (a.text != null) {
