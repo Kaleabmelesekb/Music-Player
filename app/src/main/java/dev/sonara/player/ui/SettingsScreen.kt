@@ -1,5 +1,6 @@
 package dev.sonara.player.ui
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +73,9 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     ) { if (chosen) Icon(Icons.Rounded.Check, null, tint = Color.Black.copy(alpha = 0.7f), modifier = Modifier.size(18.dp)) }
                 }
             }
+            if (Build.VERSION.SDK_INT >= 31) {
+                SwitchRow("Material You", "Use the colours of your wallpaper instead of an accent.", s.dynamicColor) { v -> vm.updateSettings { it.copy(dynamicColor = v) } }
+            }
             Spacer(Modifier.height(6.dp))
             SwitchRow("Colours from the cover", "Tint Now Playing with the album art.", s.albumColors) { v -> vm.updateSettings { it.copy(albumColors = v) } }
         }
@@ -113,6 +117,13 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             SwitchRow("Skip silence", "Jumps over silent stretches, handy for podcasts and live recordings.", s.skipSilence) { v ->
                 vm.updateSettings { it.copy(skipSilence = v) }
             }
+            Label("Fade between songs")
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "Off", 3 to "3 s", 6 to "6 s", 10 to "10 s").forEach { (sec, name) ->
+                    FilterChip(selected = s.crossfadeSec == sec, onClick = { vm.updateSettings { it.copy(crossfadeSec = sec) } }, label = { Text(name) })
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             SwitchRow("Smooth play and pause", "A short fade instead of an abrupt cut.", s.smoothPause) { v ->
                 vm.updateSettings { it.copy(smoothPause = v) }
             }
@@ -122,6 +133,16 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         }
 
         Group("Video") {
+            Label("Double-tap skip")
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15, 30).forEach { sec ->
+                    FilterChip(selected = s.seekStepSec == sec, onClick = { vm.updateSettings { it.copy(seekStepSec = sec) } }, label = { Text("$sec s") })
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            SwitchRow("Keep playing the sound", "Leaving a video keeps its audio going, with controls in the notification.", s.bgVideo) { v ->
+                vm.updateSettings { it.copy(bgVideo = v) }
+            }
             SwitchRow("Picture-in-picture on leaving", "A video keeps playing in a small window when you go home.", s.autoPip) { v ->
                 vm.updateSettings { it.copy(autoPip = v) }
             }

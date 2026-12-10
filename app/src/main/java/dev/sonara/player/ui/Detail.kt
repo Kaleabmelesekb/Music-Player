@@ -114,6 +114,7 @@ fun RouteScreen(vm: MusicViewModel, route: Route, modifier: Modifier = Modifier)
                 list.firstOrNull(), list.firstOrNull()?.albumId ?: -1L, modifier, onBack = back,
             )
         }
+        is Route.VideoFolderPage -> VideoFolderScreen(vm, route.path, modifier)
         Route.Equalizer -> EqualizerScreen(vm, modifier)
         Route.Search -> SearchScreen(vm, modifier)
         Route.Settings -> SettingsScreen(vm, modifier)

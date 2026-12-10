@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
         } else {
             askMedia.launch(audioPermission)
         }
+        val videoPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+        vm.hasVideoPermission = ContextCompat.checkSelfPermission(this, videoPerm) == PackageManager.PERMISSION_GRANTED
+        if (vm.hasVideoPermission) vm.refreshVideos()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

@@ -5,9 +5,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
@@ -58,7 +62,11 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
     }
     val accent = Color(settings.accent)
     val onAccent = if (accent.luminance() > 0.5f) Color(0xFF14101A) else Color.White
-    val scheme = if (dark) {
+    val ctx = LocalContext.current
+    val scheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= 31) {
+        val base = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        if (dark && settings.themeMode == 3) base.copy(background = Color.Black, surface = Color.Black) else base
+    } else if (dark) {
         val amoled = settings.themeMode == 3
         val bg = if (amoled) Color.Black else Color(0xFF0B0B12)
         darkColorScheme(

@@ -33,6 +33,7 @@ sealed interface Route {
     data class PlaylistPage(val id: Long) : Route
     data class FolderPage(val path: String) : Route
     data class Smart(val kind: SmartKind) : Route
+    data class VideoFolderPage(val path: String) : Route
     data object Equalizer : Route
     data object Search : Route
     data object Settings : Route
