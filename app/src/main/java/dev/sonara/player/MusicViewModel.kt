@@ -76,6 +76,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             val artists = withContext(Dispatchers.Default) { MediaRepository.artistsOf(list, albums) }
             val folders = withContext(Dispatchers.Default) { MediaRepository.foldersOf(list) }
             byId = list.associateBy { it.id }
+            PlayerHub.library = byId
             _songs.value = list
             _albums.value = albums
             _artists.value = artists

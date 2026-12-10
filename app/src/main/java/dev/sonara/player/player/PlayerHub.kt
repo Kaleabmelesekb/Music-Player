@@ -296,12 +296,17 @@ object PlayerHub {
         refresh()
     }
 
-    /** Stops a video that nobody is watching and gets the player ready for music again. */
+    /** The songs on the phone, so the saved music queue can be put back when a video ends. Set by the view model. */
+    @Volatile
+    var library: Map<Long, Song> = emptyMap()
+
+    /** Stops a video that nobody is watching and gets the player ready for music again, with the old queue back. */
     fun endVideo() {
         if (!_ui.value.isVideo) return
         player.pause()
         player.clearMediaItems()
         beginMusic()
+        restore(library)
         refresh()
     }
 

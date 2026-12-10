@@ -2,161 +2,121 @@
 
 package dev.sonara.player
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.media.AudioManager
+import android.graphics.drawable.Icon
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Rational
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.Audiotrack
-import androidx.compose.material.icons.rounded.Forward10
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.AudioAttributes
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
+import dev.sonara.player.data.Cue
+import dev.sonara.player.data.Subtitles
 import dev.sonara.player.data.Video
 import dev.sonara.player.player.PlayerHub
 import dev.sonara.player.ui.SonaraTheme
-import dev.sonara.player.ui.fmtTime
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.hypot
+import dev.sonara.player.ui.VideoPlayerScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+/** A subtitle file the person loaded, parsed and ready to draw. */
+class ExternalSub(val name: String, val uri: Uri?, val cues: List<Cue>)
+
 /**
- * The video player. It is its own screen with its own player so a movie never disturbs the music queue.
- * What it takes from the best video players: swipe for brightness, volume and seeking, double-tap to skip,
- * pinch to fill the screen, hold for 2x, a lock, picture-in-picture, audio and subtitle pickers, your own
- * subtitle files, and a resume point for every video. No ads, no account, no tracking.
+ * The video player screen. The picture is drawn here, but the playback itself lives in [PlayerHub], the same player
+ * that plays music. That is what gives videos background sound, notification controls, the equalizer and the sleep
+ * timer for free, and keeps a video and a song from ever playing over each other.
  */
 class VideoActivity : ComponentActivity() {
-    private lateinit var player: ExoPlayer
+    val player: ExoPlayer get() = PlayerHub.player
+
     /** True while the video floats in its small picture-in-picture window. */
     var pipActive by mutableStateOf(false)
         private set
+
+    /** Something went wrong with the current video. Shown on the picture, cleared on the next one. */
+    var errorText by mutableStateOf<String?>(null)
+        private set
+
+    val externalSubs = mutableStateListOf<ExternalSub>()
+    var activeExternal by mutableStateOf(-1)
+    var subtitleDelayMs by mutableLongStateOf(0L)
+
+    /** Keep the sound going when the app is left. Starts from the setting, can be changed for this session. */
+    var backgroundPlay by mutableStateOf(false)
+
     private var autoPip = true
+    private var enhancer: LoudnessEnhancer? = null
+    private var finishedForGood = false
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) addSubtitle(uri)
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: Throwable) {
+            }
+            val id = currentVideoId()
+            if (id != null) PlayerHub.store.putString("sub_$id", uri.toString())
+            loadSubtitle(uri, select = true)
+        }
     }
+
+    // -- start -----------------------------------------------------------------------------------------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PlayerHub.init(applicationContext)
-        PlayerHub.player.pause() // music steps aside for the movie
 
-        val (items, start) = buildQueue(intent)
-        if (items.isEmpty()) {
-            finish()
-            return
+        val resuming = intent.getBooleanExtra(EXTRA_RESUME, false) && PlayerHub.ui.value.isVideo
+        if (!resuming) {
+            val (items, start) = buildQueue(intent)
+            if (items.isEmpty()) {
+                finish()
+                return
+            }
+            PlayerHub.playVideos(items, start)
         }
 
-        player = ExoPlayer.Builder(this)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                true,
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-        player.setMediaItems(items, start, 0L)
-        player.prepare()
-        player.playWhenReady = true
-        player.skipSilenceEnabled = PlayerHub.store.loadSettings().skipSilence
-        player.addListener(ResumeListener())
+        val settings = PlayerHub.store.loadSettings()
+        autoPip = settings.autoPip
+        backgroundPlay = settings.bgVideo
+        player.skipSilenceEnabled = settings.skipSilence
+        player.addListener(listener)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) {
@@ -167,70 +127,126 @@ class VideoActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
 
-        val settings = PlayerHub.store.loadSettings()
-        autoPip = settings.autoPip
+        attachEnhancer(player.audioSessionId)
+        restoreSubtitleFor(currentVideoId())
+        registerPipReceiver()
+
         setContent {
             SonaraTheme(settings) {
-                VideoScreen(player, this)
+                VideoPlayerScreen(this)
             }
         }
     }
 
-    // -- building the queue ----------------------------------------------------------------------------------
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Another video was opened while this screen was up: start it.
+        if (!intent.getBooleanExtra(EXTRA_RESUME, false)) {
+            val (items, start) = buildQueue(intent)
+            if (items.isNotEmpty()) {
+                externalSubs.clear()
+                activeExternal = -1
+                PlayerHub.playVideos(items, start)
+            }
+        }
+    }
+
+    // -- the queue -------------------------------------------------------------------------------------------
 
     private fun buildQueue(i: Intent): Pair<List<MediaItem>, Int> {
         val ids = i.getLongArrayExtra(EXTRA_IDS)
         val titles = i.getStringArrayExtra(EXTRA_TITLES)
         if (ids != null && titles != null && ids.size == titles.size && ids.isNotEmpty()) {
-            val base = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            val base = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
             val items = ids.indices.map { n ->
                 MediaItem.Builder()
-                    .setMediaId(ids[n].toString())
-                    .setUri(android.content.ContentUris.withAppendedId(base, ids[n]))
+                    .setMediaId(PlayerHub.videoMediaId(ids[n]))
+                    .setUri(ContentUris.withAppendedId(base, ids[n]))
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(titles[n]).build())
                     .build()
             }
             return items to i.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, items.lastIndex)
         }
         val uri = i.data ?: return emptyList<MediaItem>() to 0
-        var name = uri.lastPathSegment ?: "Video"
-        try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) c.getString(0)?.let { name = it }
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Video"
+        if (uri.scheme == "content") {
+            try {
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0)?.let { name = it }
+                }
+            } catch (_: Throwable) {
             }
-        } catch (_: Throwable) {
         }
-        // Opened from a file manager: a number that cannot clash with MediaStore ids keeps its resume point.
+        // Opened from a file manager or a link: a number that cannot clash with MediaStore ids keeps its resume point.
         val key = (1L shl 50) or (uri.toString().hashCode().toLong() and 0xffffffffL)
         val item = MediaItem.Builder()
-            .setMediaId(key.toString())
+            .setMediaId(PlayerHub.videoMediaId(key))
             .setUri(uri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(name.substringBeforeLast('.')).build())
             .build()
         return listOf(item) to 0
     }
 
-    // -- resume points ---------------------------------------------------------------------------------------
+    fun currentVideoId(): Long? = player.currentMediaItem?.mediaId?.let { PlayerHub.videoIdOf(it) }
 
-    private inner class ResumeListener : Player.Listener {
+    // -- resume points and errors ----------------------------------------------------------------------------
+
+    private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            val id = mediaItem?.mediaId?.toLongOrNull() ?: return
+            errorText = null
+            val id = mediaItem?.mediaId?.let { PlayerHub.videoIdOf(it) } ?: return
             val saved = PlayerHub.store.videoPosition(id)
             if (saved > 5_000L && player.currentPosition < 2_000L) player.seekTo(saved)
+            externalSubs.clear()
+            activeExternal = -1
+            subtitleDelayMs = 0L
+            restoreSubtitleFor(id)
         }
 
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) {
-                val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+                val id = currentVideoId() ?: return
                 PlayerHub.store.setVideoPosition(id, 0L)
                 PlayerHub.store.markWatched(id)
             }
+            if (state == Player.STATE_READY) errorText = null
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            errorText = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED -> "This video's format is not supported on this phone."
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "The file is gone."
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Can't reach the stream. Check your connection."
+                else -> "This video can't be played."
+            }
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            attachEnhancer(audioSessionId)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePipParams()
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            followVideoShape(videoSize)
+            updatePipParams()
         }
     }
 
+    fun retry() {
+        errorText = null
+        player.prepare()
+        player.play()
+    }
+
     fun saveProgress() {
-        if (!::player.isInitialized) return
-        val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val id = currentVideoId() ?: return
         val dur = player.duration
         val pos = player.currentPosition
         when {
@@ -259,7 +275,7 @@ class VideoActivity : ComponentActivity() {
     fun brightness(): Float = window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f
 
     fun setBrightness(v: Float) {
-        window.attributes = window.attributes.also { it.screenBrightness = v.coerceIn(0.02f, 1f) }
+        window.attributes = window.attributes.also { it.screenBrightness = v.coerceIn(0.01f, 1f) }
     }
 
     fun toggleRotation() {
@@ -267,29 +283,94 @@ class VideoActivity : ComponentActivity() {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
+    private var orientationFollowed = -1L
+
+    /** A wide video turns the phone sideways once, the way MX does. After that the rotate button is in charge. */
     fun followVideoShape(size: VideoSize) {
         if (size.width <= 0 || size.height <= 0) return
+        val key = size.width * 100_000L + size.height
+        if (key == orientationFollowed) return
+        orientationFollowed = key
         requestedOrientation = if (size.width >= size.height) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
+    // -- volume above 100% -----------------------------------------------------------------------------------
+
+    private fun attachEnhancer(session: Int) {
+        enhancer?.release()
+        enhancer = null
+        if (session == 0 || session == C.AUDIO_SESSION_ID_UNSET) return
+        try {
+            enhancer = LoudnessEnhancer(session).also { it.enabled = false }
+        } catch (_: Throwable) {
+        }
+        boost = boost
+    }
+
+    /** 0 to 1: how far into the extra half of the volume (100% to 200%) the person has gone. */
+    var boost: Float = 0f
+        set(v) {
+            field = v.coerceIn(0f, 1f)
+            try {
+                enhancer?.let {
+                    it.setTargetGain((field * 1000).roundToInt())
+                    it.enabled = field > 0f
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
     // -- picture in picture ----------------------------------------------------------------------------------
 
-    fun enterPip() {
-        if (Build.VERSION.SDK_INT < 26) return
+    private fun pipParams(): PictureInPictureParams {
         val s = player.videoSize
         val ratio = if (s.width > 0 && s.height > 0) (s.width.toFloat() / s.height).coerceIn(0.43f, 2.3f) else 16f / 9f
-        try {
-            enterPictureInPictureMode(
-                PictureInPictureParams.Builder().setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000)).build()
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational((ratio * 1000).roundToInt(), 1000))
+        if (Build.VERSION.SDK_INT >= 26) {
+            val playing = player.isPlaying
+            val action = RemoteAction(
+                Icon.createWithResource(this, if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play),
+                if (playing) "Pause" else "Play", if (playing) "Pause" else "Play",
+                PendingIntent.getBroadcast(this, 1, Intent(ACTION_PIP_TOGGLE).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE),
             )
+            b.setActions(listOf(action))
+        }
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(autoPip && player.isPlaying)
+        return b.build()
+    }
+
+    private fun updatePipParams() {
+        if (Build.VERSION.SDK_INT < 26) return
+        try {
+            setPictureInPictureParams(pipParams())
         } catch (_: Throwable) {
         }
     }
 
+    fun enterPip() {
+        if (Build.VERSION.SDK_INT < 26) return
+        try {
+            enterPictureInPictureMode(pipParams())
+        } catch (_: Throwable) {
+        }
+    }
+
+    private val pipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_PIP_TOGGLE) {
+                if (player.isPlaying) player.pause() else player.play()
+            }
+        }
+    }
+
+    private fun registerPipReceiver() {
+        ContextCompat.registerReceiver(this, pipReceiver, IntentFilter(ACTION_PIP_TOGGLE), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (autoPip && player.isPlaying) enterPip()
+        if (autoPip && player.isPlaying && Build.VERSION.SDK_INT < 31) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -301,49 +382,108 @@ class VideoActivity : ComponentActivity() {
 
     fun pickSubtitle() = subtitlePicker.launch(arrayOf("*/*"))
 
-    private fun addSubtitle(uri: Uri) {
-        val name = uri.lastPathSegment.orEmpty().lowercase()
-        val mime = when {
-            name.endsWith(".vtt") -> MimeTypes.TEXT_VTT
-            name.endsWith(".ass") || name.endsWith(".ssa") -> MimeTypes.TEXT_SSA
-            name.endsWith(".ttml") || name.endsWith(".xml") || name.endsWith(".dfxp") -> MimeTypes.APPLICATION_TTML
-            else -> MimeTypes.APPLICATION_SUBRIP
+    private fun restoreSubtitleFor(id: Long?) {
+        id ?: return
+        val saved = PlayerHub.store.getString("sub_$id", "")
+        if (saved.isNotBlank()) {
+            try {
+                loadSubtitle(Uri.parse(saved), select = true, quiet = true)
+            } catch (_: Throwable) {
+            }
         }
-        val cfg = MediaItem.SubtitleConfiguration.Builder(uri)
-            .setMimeType(mime)
-            .setLabel(name.substringAfterLast('/').substringBeforeLast('.').ifBlank { "Subtitles" })
-            .setLanguage("und")
-            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-            .build()
-        val index = player.currentMediaItemIndex
-        val item = player.currentMediaItem ?: return
-        val pos = player.currentPosition
-        val keep = item.localConfiguration?.subtitleConfigurations.orEmpty()
-        player.replaceMediaItem(index, item.buildUpon().setSubtitleConfigurations(keep + cfg).build())
-        player.seekTo(index, pos)
+    }
+
+    private fun loadSubtitle(uri: Uri, select: Boolean, quiet: Boolean = false) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val name = queryName(uri)
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
+                    ExternalSub(name, uri, Subtitles.parse(name, bytes))
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (result == null || result.cues.isEmpty()) {
+                if (!quiet) Toast.makeText(this@VideoActivity, "Could not read that subtitle file", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            externalSubs.removeAll { it.uri == uri }
+            externalSubs.add(result)
+            if (select) selectExternal(externalSubs.lastIndex)
+        }
+    }
+
+    private fun queryName(uri: Uri): String {
+        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "Subtitles"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0)?.let { name = it }
+            }
+        } catch (_: Throwable) {
+        }
+        return name
+    }
+
+    /** Show one of the loaded subtitle files, or -1 to go back to the video's own tracks. */
+    fun selectExternal(index: Int) {
+        activeExternal = index
+        // The player's own subtitles step aside while a file is showing.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, index >= 0).build()
+    }
+
+    // -- sharing ---------------------------------------------------------------------------------------------
+
+    fun shareCurrent() {
+        val uri = player.currentMediaItem?.localConfiguration?.uri ?: return
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("video/*")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, "Share video"))
     }
 
     // -- lifecycle -------------------------------------------------------------------------------------------
 
+    override fun onStart() {
+        super.onStart()
+        // The picture was switched off while the screen was away; switch it back on.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false).build()
+    }
+
     override fun onStop() {
         super.onStop()
         saveProgress()
-        if (!::player.isInitialized) return
         if (isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) {
             // The floating window was closed.
+            finishedForGood = true
             player.pause()
             finishAndRemoveTask()
-        } else if (!isInPictureInPictureMode) {
+            return
+        }
+        if (isInPictureInPictureMode) return
+        if (backgroundPlay && player.isPlaying) {
+            // Sound only: no point decoding pictures nobody sees.
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+        } else {
             player.pause()
         }
     }
 
     override fun onDestroy() {
-        if (::player.isInitialized) {
+        player.removeListener(listener)
+        try {
+            unregisterReceiver(pipReceiver)
+        } catch (_: Throwable) {
+        }
+        enhancer?.release()
+        enhancer = null
+        if (isFinishing) {
             saveProgress()
-            player.release()
+            if (finishedForGood || !(backgroundPlay && player.isPlaying)) PlayerHub.endVideo()
         }
         super.onDestroy()
     }
@@ -352,6 +492,8 @@ class VideoActivity : ComponentActivity() {
         private const val EXTRA_IDS = "ids"
         private const val EXTRA_TITLES = "titles"
         private const val EXTRA_INDEX = "index"
+        private const val EXTRA_RESUME = "resume"
+        private const val ACTION_PIP_TOGGLE = "dev.sonara.player.PIP_TOGGLE"
 
         /** Opens [videos] with [index] first. Long lists are trimmed around the chosen one to stay inside the Intent size limit. */
         fun start(context: Context, videos: List<Video>, index: Int) {
@@ -365,410 +507,19 @@ class VideoActivity : ComponentActivity() {
             if (context !is android.app.Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(i)
         }
-    }
-}
 
-private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
-
-@Composable
-private fun VideoScreen(player: ExoPlayer, activity: VideoActivity) {
-    var playing by remember { mutableStateOf(player.isPlaying) }
-    var buffering by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf(player.mediaMetadata.title?.toString().orEmpty()) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var tracks by remember { mutableStateOf(player.currentTracks) }
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var controls by remember { mutableStateOf(true) }
-    var locked by remember { mutableStateOf(false) }
-    var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-    var hud by remember { mutableStateOf<String?>(null) }
-    var dialog by remember { mutableStateOf<String?>(null) }
-    var scrub by remember { mutableStateOf<Float?>(null) }
-    var boosted by remember { mutableStateOf(false) }
-    var speedBefore by remember { mutableFloatStateOf(1f) }
-
-    DisposableEffect(player) {
-        val l = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onPlaybackStateChanged(state: Int) { buffering = state == Player.STATE_BUFFERING }
-            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
-                title = mediaMetadata.title?.toString().orEmpty()
-            }
-            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) { speed = playbackParameters.speed }
-            override fun onTracksChanged(t: Tracks) { tracks = t }
-            override fun onVideoSizeChanged(videoSize: VideoSize) { activity.followVideoShape(videoSize) }
-        }
-        player.addListener(l)
-        onDispose { player.removeListener(l) }
-    }
-
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(player) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var n = 0
-            while (true) {
-                position = player.currentPosition
-                duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-                if (++n % 20 == 0) activity.saveProgress() // about every five seconds
-                kotlinx.coroutines.delay(250)
-            }
-        }
-    }
-    LaunchedEffect(controls, playing, dialog, scrub) {
-        if (controls && playing && dialog == null && scrub == null) {
-            kotlinx.coroutines.delay(3500)
-            controls = false
-        }
-    }
-    LaunchedEffect(hud) {
-        if (hud != null) {
-            kotlinx.coroutines.delay(900)
-            hud = null
-        }
-    }
-
-    val am = remember { activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    useController = false
-                    this.player = player
-                    setKeepContentOnPlayerReset(true)
-                    setShutterBackgroundColor(android.graphics.Color.BLACK)
-                }
-            },
-            update = { it.resizeMode = resize },
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        // Gesture layer: taps, hold for 2x, then one handler for drags and pinches.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(locked) {
-                    detectTapGestures(
-                        onTap = { controls = !controls },
-                        onDoubleTap = { o ->
-                            if (locked) return@detectTapGestures
-                            val w = size.width
-                            when {
-                                o.x < w / 3f -> { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)); hud = "−10 s" }
-                                o.x > w * 2f / 3f -> { player.seekTo(player.currentPosition + 10_000L); hud = "+10 s" }
-                                else -> if (player.isPlaying) player.pause() else player.play()
-                            }
-                        },
-                        onLongPress = {
-                            if (locked) return@detectTapGestures
-                            speedBefore = player.playbackParameters.speed
-                            boosted = true
-                            player.setPlaybackSpeed(2f)
-                            hud = "2× speed"
-                        },
-                        onPress = {
-                            tryAwaitRelease()
-                            if (boosted) {
-                                boosted = false
-                                player.setPlaybackSpeed(speedBefore)
-                            }
-                        },
-                    )
-                }
-                .pointerInput(locked) {
-                    if (locked) return@pointerInput
-                    awaitEachGesture {
-                        val first = awaitFirstDown(requireUnconsumed = false)
-                        val width = size.width.toFloat()
-                        val heightPx = size.height.toFloat()
-                        val startX = first.position.x
-                        var axis = 0 // 0 undecided, 1 seeking, 2 brightness or volume, 3 pinch
-                        var dx = 0f
-                        var dy = 0f
-                        var startDist = 0f
-                        var ratio = 1f
-                        val seekFrom = player.currentPosition
-                        var seekTo = seekFrom
-                        var volFrac = am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
-                            am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                        var bright = activity.brightness()
-                        val slop = viewConfiguration.touchSlop
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val ch = event.changes
-                            if (ch.none { it.pressed }) break
-                            if (ch.count { it.pressed } >= 2) {
-                                val dist = hypot(ch[0].position.x - ch[1].position.x, ch[0].position.y - ch[1].position.y)
-                                if (axis != 3) {
-                                    axis = 3
-                                    startDist = dist.coerceAtLeast(1f)
-                                } else {
-                                    ratio = dist / startDist
-                                }
-                                ch.forEach { it.consume() }
-                                continue
-                            }
-                            if (axis == 3) continue
-                            val c = ch.first()
-                            val d = c.positionChange()
-                            dx += d.x
-                            dy += d.y
-                            if (axis == 0 && hypot(dx, dy) > slop * 2) axis = if (abs(dx) > abs(dy)) 1 else 2
-                            when (axis) {
-                                1 -> {
-                                    val span = if (player.duration > 0) minOf(player.duration, 180_000L) else 90_000L
-                                    seekTo = (seekFrom + (dx / width * span).toLong()).coerceIn(0L, maxOf(0L, player.duration))
-                                    val diff = (seekTo - seekFrom) / 1000
-                                    hud = "${if (diff >= 0) "+" else "−"}${abs(diff)} s  ·  ${fmtTime(seekTo)}"
-                                    c.consume()
-                                }
-                                2 -> {
-                                    val delta = -d.y / heightPx * 1.3f
-                                    if (startX < width / 2f) {
-                                        bright = (bright + delta).coerceIn(0.02f, 1f)
-                                        activity.setBrightness(bright)
-                                        hud = "Brightness ${(bright * 100).roundToInt()}%"
-                                    } else {
-                                        volFrac = (volFrac + delta).coerceIn(0f, 1f)
-                                        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                                        am.setStreamVolume(AudioManager.STREAM_MUSIC, (volFrac * max).roundToInt(), 0)
-                                        hud = "Volume ${(volFrac * 100).roundToInt()}%"
-                                    }
-                                    c.consume()
-                                }
-                            }
-                        }
-                        when (axis) {
-                            1 -> player.seekTo(seekTo)
-                            3 -> when {
-                                ratio > 1.15f -> { resize = AspectRatioFrameLayout.RESIZE_MODE_ZOOM; hud = "Fill screen" }
-                                ratio < 0.87f -> { resize = AspectRatioFrameLayout.RESIZE_MODE_FIT; hud = "Fit to screen" }
-                            }
-                        }
-                    }
-                },
-        )
-
-        if (buffering) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-
-        hud?.let {
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 72.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.Black.copy(alpha = 0.65f))
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-            ) { Text(it, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        /** Plays a link: a file, or an HLS or DASH stream. */
+        fun startUrl(context: Context, url: String) {
+            val i = Intent(context, VideoActivity::class.java).setData(Uri.parse(url.trim()))
+            if (context !is android.app.Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
         }
 
-        // Locked: only a lock button, shown on tap.
-        AnimatedVisibility(locked && controls && !activity.pipActive, Modifier.align(Alignment.CenterStart), enter = fadeIn(), exit = fadeOut()) {
-            IconButton(
-                onClick = { locked = false; hud = "Unlocked" },
-                modifier = Modifier
-                    .padding(start = 28.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.55f)),
-            ) { Icon(Icons.Rounded.Lock, "Unlock", tint = Color.White) }
+        /** Comes back to a video that is already playing, for example from the mini player. */
+        fun resume(context: Context) {
+            val i = Intent(context, VideoActivity::class.java).putExtra(EXTRA_RESUME, true)
+            if (context !is android.app.Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(i)
         }
-
-        AnimatedVisibility(controls && !locked && !activity.pipActive, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize()) {
-                // top bar
-                Row(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { activity.finish() }) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
-                    Text(
-                        title, color = Color.White, style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { dialog = "tracks" }) { Icon(Icons.Rounded.Subtitles, "Audio and subtitles", tint = Color.White) }
-                    IconButton(onClick = { activity.toggleRotation() }) { Icon(Icons.Rounded.ScreenRotation, "Rotate", tint = Color.White) }
-                    IconButton(onClick = { activity.enterPip() }) { Icon(Icons.Rounded.PictureInPictureAlt, "Picture in picture", tint = Color.White) }
-                }
-
-                // bottom controls
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    val dur = duration.coerceAtLeast(1L)
-                    val shown = scrub ?: (position.toFloat() / dur).coerceIn(0f, 1f)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 12.sp)
-                        Slider(
-                            value = shown,
-                            onValueChange = { scrub = it },
-                            onValueChangeFinished = {
-                                scrub?.let { player.seekTo((it * dur).toLong()) }
-                                scrub = null
-                            },
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White, activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                            ),
-                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                        )
-                        Text(fmtTime(duration), color = Color.White, fontSize = 12.sp)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { locked = true; controls = false; hud = "Locked" }) { Icon(Icons.Rounded.LockOpen, "Lock", tint = Color.White) }
-                        IconButton(onClick = { player.seekToPreviousMediaItem() }, enabled = player.hasPreviousMediaItem()) {
-                            Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(30.dp))
-                        }
-                        IconButton(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) {
-                            Icon(Icons.Rounded.Replay10, "Back 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
-                        }
-                        Box(
-                            Modifier
-                                .size(60.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .clickable { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L); player.play() } },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                if (playing) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(36.dp),
-                            )
-                        }
-                        IconButton(onClick = { player.seekTo(player.currentPosition + 10_000L) }) {
-                            Icon(Icons.Rounded.Forward10, "Forward 10 seconds", tint = Color.White, modifier = Modifier.size(30.dp))
-                        }
-                        IconButton(onClick = { player.seekToNextMediaItem() }, enabled = player.hasNextMediaItem()) {
-                            Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(30.dp))
-                        }
-                        // Speed is one tap away, not buried in a menu.
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { dialog = "speed" }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Speed, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("${"%.2f".format(speed).trimEnd('0').trimEnd('.')}x", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(onClick = {
-                            resize = when (resize) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                            hud = when (resize) {
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Crop to fill"
-                                AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch"
-                                else -> "Fit to screen"
-                            }
-                        }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White) }
-                    }
-                }
-            }
-        }
-    }
-
-    when (dialog) {
-        "speed" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Playback speed") },
-            text = {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(SPEEDS) { s ->
-                        FilterChip(
-                            selected = abs(speed - s) < 0.01f,
-                            onClick = { player.setPlaybackSpeed(s); dialog = null },
-                            label = { Text("${"%.2f".format(s).trimEnd('0').trimEnd('.')}x") },
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { dialog = null }) { Text("Close") } },
-        )
-        "tracks" -> TrackDialog(player, tracks, onPickFile = { dialog = null; activity.pickSubtitle() }, onClose = { dialog = null })
-    }
-}
-
-/** Lets the video's own audio and subtitle tracks be chosen, or a subtitle file be brought in. */
-@Composable
-private fun TrackDialog(player: ExoPlayer, tracks: Tracks, onPickFile: () -> Unit, onClose: () -> Unit) {
-    val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
-    val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }
-    val textOff = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) || text.none { it.isSelected }
-
-    fun label(g: Tracks.Group, i: Int, kind: String): String {
-        val f = g.getTrackFormat(i)
-        val lang = f.language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
-        val name = f.label ?: lang ?: "$kind track"
-        val extra = if (kind == "Audio" && f.channelCount > 0) " · ${if (f.channelCount > 2) "${f.channelCount - 1}.1" else if (f.channelCount == 2) "stereo" else "mono"}" else ""
-        return name + extra
-    }
-
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Audio and subtitles") },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                Text("Audio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                if (audio.isEmpty()) Text("Only one audio track.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
-                audio.forEach { g ->
-                    for (i in 0 until g.length) {
-                        ChoiceRow(label(g, i, "Audio"), g.isTrackSelected(i)) {
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                                .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                            onClose()
-                        }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text("Subtitles", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                ChoiceRow("Off", textOff) {
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-                    onClose()
-                }
-                text.forEach { g ->
-                    for (i in 0 until g.length) {
-                        ChoiceRow(label(g, i, "Subtitle"), g.isTrackSelected(i) && !textOff) {
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                            onClose()
-                        }
-                    }
-                }
-                TextButton(onClick = onPickFile) { Text("Load a subtitle file…") }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
-    )
-}
-
-@Composable
-private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-        )
-        if (selected) Text("●", color = MaterialTheme.colorScheme.primary)
     }
 }
