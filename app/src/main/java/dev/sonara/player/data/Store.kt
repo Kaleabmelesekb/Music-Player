@@ -8,6 +8,7 @@ import org.json.JSONObject
 class Store(context: Context) {
     private val p = context.getSharedPreferences("sonara", Context.MODE_PRIVATE)
     private val lyr = context.getSharedPreferences("sonara_lyrics", Context.MODE_PRIVATE)
+    private val vid = context.getSharedPreferences("sonara_video", Context.MODE_PRIVATE)
 
     fun getInt(k: String, d: Int) = p.getInt(k, d)
     fun putInt(k: String, v: Int) = p.edit().putInt(k, v).apply()
@@ -43,6 +44,10 @@ class Store(context: Context) {
             showVisualizer = getBool("s_viz", d.showVisualizer),
             gridAlbums = getBool("s_grid", d.gridAlbums),
             songSort = getInt("s_sort", d.songSort),
+            skipSilence = getBool("s_skip", d.skipSilence),
+            smoothPause = getBool("s_smooth", d.smoothPause),
+            resumeLong = getBool("s_resume_long", d.resumeLong),
+            autoPip = getBool("s_auto_pip", d.autoPip),
         )
     }
 
@@ -56,6 +61,10 @@ class Store(context: Context) {
             .putBoolean("s_viz", s.showVisualizer)
             .putBoolean("s_grid", s.gridAlbums)
             .putInt("s_sort", s.songSort)
+            .putBoolean("s_skip", s.skipSilence)
+            .putBoolean("s_smooth", s.smoothPause)
+            .putBoolean("s_resume_long", s.resumeLong)
+            .putBoolean("s_auto_pip", s.autoPip)
             .apply()
     }
 
@@ -122,5 +131,27 @@ class Store(context: Context) {
         val e = lyr.edit()
         if (text.isNullOrBlank()) e.remove(songId.toString()) else e.putString(songId.toString(), text)
         e.apply()
+    }
+
+    // -- video resume points ---------------------------------------------------------------------------------
+
+    /** Where a video was left, or 0 if it was never started or was finished. */
+    fun videoPosition(id: Long): Long = vid.getLong(id.toString(), 0L)
+
+    fun setVideoPosition(id: Long, positionMs: Long) {
+        val e = vid.edit()
+        if (positionMs <= 0L) e.remove(id.toString()) else e.putLong(id.toString(), positionMs)
+        e.apply()
+    }
+
+    fun allVideoPositions(): Map<Long, Long> =
+        vid.all.mapNotNull { (k, v) -> k.toLongOrNull()?.let { id -> (v as? Long)?.let { id to it } } }.toMap()
+
+    /** Videos that were played to the end, so the list can show them as watched. */
+    fun watchedVideos(): Set<Long> = getLongList("watched").toSet()
+
+    fun markWatched(id: Long) {
+        val n = watchedVideos() + id
+        putLongList("watched", n.toList())
     }
 }

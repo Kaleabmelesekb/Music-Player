@@ -99,4 +99,57 @@ object MediaRepository {
         songs.groupBy { it.folder }.map { (path, list) ->
             Folder(path, path.substringAfterLast('/').ifBlank { path }, list.sortedBy { it.title.lowercase() })
         }.sortedBy { it.name.lowercase() }
+
+    fun loadVideos(context: Context): List<Video> {
+        val v = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val projection = buildList {
+            add(MediaStore.Video.Media._ID)
+            add(MediaStore.Video.Media.TITLE)
+            add(MediaStore.Video.Media.DISPLAY_NAME)
+            add(MediaStore.Video.Media.DURATION)
+            add(MediaStore.Video.Media.SIZE)
+            add(MediaStore.Video.Media.WIDTH)
+            add(MediaStore.Video.Media.HEIGHT)
+            add(MediaStore.Video.Media.DATE_ADDED)
+            add(MediaStore.Video.Media.MIME_TYPE)
+            if (Build.VERSION.SDK_INT >= 29) add(MediaStore.Video.Media.RELATIVE_PATH)
+            else add(@Suppress("DEPRECATION") MediaStore.Video.Media.DATA)
+        }.toTypedArray()
+        val out = ArrayList<Video>()
+        context.contentResolver.query(v, projection, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { c ->
+            val iId = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            val iTitle = c.getColumnIndexOrThrow(MediaStore.Video.Media.TITLE)
+            val iName = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+            val iDur = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val iSize = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+            val iW = c.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+            val iH = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
+            val iAdded = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+            val iMime = c.getColumnIndexOrThrow(MediaStore.Video.Media.MIME_TYPE)
+            val iPath = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndexOrThrow(MediaStore.Video.Media.RELATIVE_PATH)
+            else c.getColumnIndexOrThrow(@Suppress("DEPRECATION") MediaStore.Video.Media.DATA)
+            while (c.moveToNext()) {
+                val file = c.getString(iName) ?: ""
+                val raw = c.getString(iPath) ?: ""
+                val folder = if (Build.VERSION.SDK_INT >= 29) raw.trimEnd('/') else raw.substringBeforeLast('/', "")
+                out += Video(
+                    id = c.getLong(iId),
+                    title = c.getString(iTitle)?.takeIf { it.isNotBlank() } ?: file.substringBeforeLast('.'),
+                    durationMs = c.getLong(iDur),
+                    size = c.getLong(iSize),
+                    width = c.getInt(iW),
+                    height = c.getInt(iH),
+                    dateAdded = c.getLong(iAdded),
+                    folder = folder.ifBlank { "Videos" },
+                    mime = c.getString(iMime) ?: "video/*",
+                )
+            }
+        }
+        return out
+    }
+
+    fun videoFoldersOf(videos: List<Video>): List<VideoFolder> =
+        videos.groupBy { it.folder }.map { (path, list) ->
+            VideoFolder(path, path.substringAfterLast('/').ifBlank { path }, list.sortedBy { it.title.lowercase() })
+        }.sortedBy { it.name.lowercase() }
 }

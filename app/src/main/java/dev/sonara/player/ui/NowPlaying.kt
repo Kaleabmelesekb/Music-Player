@@ -255,6 +255,23 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     IconButton(onClick = { showLyrics = !showLyrics }) {
                         Icon(Icons.Rounded.Lyrics, "Lyrics", tint = if (showLyrics) accent else Color.White.copy(alpha = 0.8f))
                     }
+                    // One tap steps through the usual speeds, since hiding this in a menu is what people dislike in other players.
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                val steps = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+                                val next = steps.firstOrNull { it > ui.speed + 0.01f } ?: steps.first()
+                                PlayerHub.setSpeedPitch(next, ui.pitch)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${"%.2f".format(ui.speed).trimEnd('0').trimEnd('.')}x", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            color = if (kotlin.math.abs(ui.speed - 1f) > 0.01f) accent else Color.White.copy(alpha = 0.8f),
+                        )
+                    }
                     IconButton(onClick = { vm.sleepOpen = true }) {
                         val on = ui.sleepRemainingMs > 0 || ui.sleepEndOfTrack
                         Icon(Icons.Rounded.Timer, "Sleep timer", tint = if (on) accent else Color.White.copy(alpha = 0.8f))
@@ -369,7 +386,7 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long) {
                 "Paste them in once and they stay with the song.", style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center,
             )
-            if (song != null) TextButton(onClick = { vm.lyricsEditSong = song }) { Text("Add lyrics") }
+            if (song != null) TextButton(onClick = { vm.lyricsEditSong = song }) { Text("Add or find lyrics") }
         }
         Lrc.isSynced(text) -> {
             val lines = remember(text) { Lrc.parse(text) }

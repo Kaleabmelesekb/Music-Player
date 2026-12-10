@@ -22,10 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -61,6 +63,7 @@ private data class TabSpec(val label: String, val on: ImageVector, val off: Imag
 private val tabs = listOf(
     TabSpec("Home", Icons.Rounded.Home, Icons.Outlined.Home),
     TabSpec("Library", Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+    TabSpec("Videos", Icons.Rounded.Movie, Icons.Outlined.Movie),
     TabSpec("Search", Icons.Rounded.Search, Icons.Outlined.Search),
     TabSpec("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
 )
@@ -113,7 +116,8 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
                 else -> when (vm.tab) {
                     0 -> HomeScreen(vm, body)
                     1 -> LibraryScreen(vm, body)
-                    2 -> SearchScreen(vm, body)
+                    2 -> VideosScreen(vm, body)
+                    3 -> SearchScreen(vm, body)
                     else -> SettingsScreen(vm, body)
                 }
             }

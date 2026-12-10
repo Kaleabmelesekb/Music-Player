@@ -66,6 +66,23 @@ data class Folder(
     val songs: List<Song>,
 )
 
+data class Video(
+    val id: Long,
+    val title: String,
+    val durationMs: Long,
+    val size: Long,
+    val width: Int,
+    val height: Int,
+    val dateAdded: Long,
+    val folder: String,
+    val mime: String,
+) {
+    val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+    val resolution: String get() = if (width > 0 && height > 0) "${width}×$height" else ""
+}
+
+data class VideoFolder(val path: String, val name: String, val videos: List<Video>)
+
 data class Playlist(
     val id: Long,
     val name: String,
@@ -83,6 +100,14 @@ data class Settings(
     val showVisualizer: Boolean = false,
     val gridAlbums: Boolean = true,
     val songSort: Int = 0,
+    /** Jump over silent gaps while playing. */
+    val skipSilence: Boolean = false,
+    /** Fade the sound in and out on play and pause instead of cutting it. */
+    val smoothPause: Boolean = true,
+    /** Long tracks (audiobooks, podcasts, mixes) pick up where you left them. */
+    val resumeLong: Boolean = true,
+    /** Videos shrink to a floating window when you leave the app. */
+    val autoPip: Boolean = true,
 )
 
 enum class SongSort(val label: String) {

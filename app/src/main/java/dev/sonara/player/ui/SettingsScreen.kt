@@ -104,9 +104,27 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        Group("Sound") {
+            SwitchRow("Skip silence", "Jumps over silent stretches, handy for podcasts and live recordings.", s.skipSilence) { v ->
+                vm.updateSettings { it.copy(skipSilence = v) }
+            }
+            SwitchRow("Smooth play and pause", "A short fade instead of an abrupt cut.", s.smoothPause) { v ->
+                vm.updateSettings { it.copy(smoothPause = v) }
+            }
+            SwitchRow("Remember long tracks", "Audiobooks, podcasts and mixes over 15 minutes resume where you stopped.", s.resumeLong) { v ->
+                vm.updateSettings { it.copy(resumeLong = v) }
+            }
+        }
+
+        Group("Video") {
+            SwitchRow("Picture-in-picture on leaving", "A video keeps playing in a small window when you go home.", s.autoPip) { v ->
+                vm.updateSettings { it.copy(autoPip = v) }
+            }
+        }
+
         Group("About") {
             Text(
-                "Sonara 1.0\nA local-first music player. Your music and your lists never leave this phone.",
+                "Sonara 1.0\nA local-first music and video player. Your library and lists stay on this phone. The only thing that ever goes online is the lyrics lookup, and only when you tap it.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )

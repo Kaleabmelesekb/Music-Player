@@ -1,6 +1,7 @@
 package dev.sonara.player.ui
 
 import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -28,10 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -140,6 +146,8 @@ fun EqBars(playing: Boolean, color: Color, modifier: Modifier = Modifier.size(18
     }
 }
 
+/** A song line. Swiping it to the right puts the song next in the queue, so you never have to open a menu for that. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongRow(
     song: Song,
@@ -150,9 +158,49 @@ fun SongRow(
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ctx = LocalContext.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            if (target == SwipeToDismissBoxValue.StartToEnd) {
+                PlayerHub.playNext(song)
+                Toast.makeText(ctx, "Playing next: ${song.title}", Toast.LENGTH_SHORT).show()
+            }
+            false // always spring back, the row stays in the list
+        },
+    )
+    SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        enableDismissFromEndToStart = false,
+        backgroundContent = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(start = 24.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(Icons.Rounded.QueueMusic, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        },
+    ) {
+        SongRowContent(song, current, playing, favorite, onClick, onMore)
+    }
+}
+
+@Composable
+private fun SongRowContent(
+    song: Song,
+    current: Boolean,
+    playing: Boolean,
+    favorite: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onClick)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

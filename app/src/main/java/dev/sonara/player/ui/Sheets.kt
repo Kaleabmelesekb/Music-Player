@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,8 +61,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import dev.sonara.player.Route
+import dev.sonara.player.data.Lrc
+import dev.sonara.player.data.LyricsFetcher
 import dev.sonara.player.data.Song
 import dev.sonara.player.player.PlayerHub
+import kotlinx.coroutines.launch
 
 /** Every sheet and dialog in the app lives here, driven by fields on the view model. */
 @Composable
@@ -156,6 +161,7 @@ private fun QueueSheet(vm: MusicViewModel) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                TextButton(onClick = { vm.queueOpen = false; vm.newPlaylistFor = entries.map { it.id }.filter { it >= 0 } }, enabled = entries.isNotEmpty()) { Text("Save") }
                 TextButton(onClick = { PlayerHub.clearQueue(); vm.queueOpen = false }, enabled = entries.isNotEmpty()) { Text("Clear") }
             }
             LazyColumn(state = state, modifier = Modifier.heightIn(max = 520.dp)) {
@@ -356,6 +362,9 @@ private fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 @Composable
 private fun LyricsEditor(vm: MusicViewModel, song: Song) {
     var text by remember(song.id) { mutableStateOf(vm.lyrics(song.id) ?: "") }
+    var searching by remember(song.id) { mutableStateOf(false) }
+    var note by remember(song.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val close = { vm.lyricsEditSong = null }
     AlertDialog(
         onDismissRequest = { close() },
@@ -373,6 +382,33 @@ private fun LyricsEditor(vm: MusicViewModel, song: Song) {
                         .fillMaxWidth()
                         .heightIn(min = 160.dp, max = 320.dp),
                     placeholder = { Text("Lyrics") },
+                )
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        enabled = !searching,
+                        onClick = {
+                            searching = true
+                            note = null
+                            scope.launch {
+                                val found = LyricsFetcher.find(song)
+                                searching = false
+                                if (found != null) {
+                                    text = found
+                                    note = if (Lrc.isSynced(found)) "Found synced lyrics." else "Found lyrics."
+                                } else {
+                                    note = "Nothing found, or no connection."
+                                }
+                            }
+                        },
+                    ) { Text(if (searching) "Searching…" else "Find online") }
+                    if (searching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    note?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+                Text(
+                    "Find online asks lrclib.net with the song's title, artist and length. Nothing else is sent.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },

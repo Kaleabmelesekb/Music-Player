@@ -13,6 +13,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import dev.sonara.player.data.Settings
 import dev.sonara.player.data.Song
 import dev.sonara.player.data.Store
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +71,9 @@ data class QueueEntry(
  * and the notification, the lock screen and the headset buttons all talk to the same queue.
  */
 object PlayerHub {
+    /** Tracks at least this long get their own resume point. */
+    const val LONG_TRACK_MS = 15 * 60_000L
+
     private var inited = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -109,6 +113,7 @@ object PlayerHub {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             countedFor = -1L
             mediaItem?.mediaId?.toLongOrNull()?.takeIf { it >= 0 }?.let { remember(it) }
+            resumeLongTrack(mediaItem)
             if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 player.pause()
                 cancelSleep()
@@ -156,6 +161,7 @@ object PlayerHub {
         player.shuffleModeEnabled = store.getBool("shuffle", false)
         player.repeatMode = store.getInt("repeat", Player.REPEAT_MODE_OFF)
         player.playbackParameters = PlaybackParameters(store.getFloat("speed", 1f), store.getFloat("pitch", 1f))
+        player.skipSilenceEnabled = store.loadSettings().skipSilence
         player.addListener(listener)
         _stats.value = Stats(store.loadCounts(), store.loadRecents())
         effects.attach(player.audioSessionId)
@@ -179,7 +185,14 @@ object PlayerHub {
                 store.saveCounts(counts)
                 _stats.value = _stats.value.copy(counts = counts)
             }
-            if (++n % 5 == 0) store.putLong("q_pos", player.currentPosition)
+            if (++n % 5 == 0) {
+                store.putLong("q_pos", player.currentPosition)
+                if (id >= 0 && dur >= LONG_TRACK_MS) {
+                    val pos = player.currentPosition
+                    // Within the last stretch counts as finished, so it starts over next time.
+                    store.putLong("lp_$id", if (pos > dur - 15_000L) 0L else pos)
+                }
+            }
         }
     }
 
@@ -188,6 +201,8 @@ object PlayerHub {
         store.saveRecents(list)
         _stats.value = _stats.value.copy(recents = list)
     }
+
+    private var widgetKey = ""
 
     private fun refresh() {
         val p = player
@@ -213,6 +228,12 @@ object PlayerHub {
             audioSession = p.audioSessionId,
             source = source,
         )
+
+        val key = "${_ui.value.currentId}/${_ui.value.isPlaying}"
+        if (key != widgetKey) {
+            widgetKey = key
+            SonaraWidget.update(appContext)
+        }
     }
 
     private fun ensureService() {
@@ -319,14 +340,56 @@ object PlayerHub {
 
     // -- transport -------------------------------------------------------------------------------------------
 
+    private var fadeJob: Job? = null
+
     fun toggle() {
-        if (player.isPlaying) player.pause()
-        else {
+        val smooth = store.loadSettings().smoothPause
+        fadeJob?.cancel()
+        if (player.isPlaying) {
+            if (smooth) {
+                fadeJob = scope.launch {
+                    val v0 = 1f
+                    for (i in 6 downTo 1) {
+                        player.volume = v0 * i / 6f
+                        delay(30)
+                    }
+                    player.pause()
+                    player.volume = v0
+                }
+            } else {
+                player.pause()
+            }
+        } else {
+            player.volume = if (smooth) 0f else 1f
             if (player.playbackState == Player.STATE_IDLE) player.prepare()
             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 0L)
             player.play()
             ensureService()
+            if (smooth) {
+                fadeJob = scope.launch {
+                    for (i in 1..6) {
+                        player.volume = i / 6f
+                        delay(30)
+                    }
+                    player.volume = 1f
+                }
+            }
         }
+    }
+
+    /** Applies the settings that the player itself has to know about. */
+    fun applySettings(s: Settings) {
+        player.skipSilenceEnabled = s.skipSilence
+    }
+
+    /** Audiobooks, podcasts and long mixes: pick up where they were left, if the setting is on. */
+    private fun resumeLongTrack(item: MediaItem?) {
+        item ?: return
+        val id = item.mediaId.toLongOrNull()?.takeIf { it >= 0 } ?: return
+        val dur = item.mediaMetadata.extras?.getLong("dur", 0L) ?: 0L
+        if (dur < LONG_TRACK_MS || !store.loadSettings().resumeLong) return
+        val saved = store.getLong("lp_$id", 0L)
+        if (saved > 10_000L && saved < dur - 15_000L) player.seekTo(saved)
     }
 
     fun next() {

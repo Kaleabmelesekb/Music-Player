@@ -17,6 +17,8 @@ import dev.sonara.player.data.Playlist
 import dev.sonara.player.data.Settings
 import dev.sonara.player.data.Song
 import dev.sonara.player.data.SongSort
+import dev.sonara.player.data.Video
+import dev.sonara.player.data.VideoFolder
 import dev.sonara.player.player.PlayerHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +85,40 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // -- videos ----------------------------------------------------------------------------------------------
+
+    private val _videos = MutableStateFlow<List<Video>>(emptyList())
+    val videos: StateFlow<List<Video>> = _videos
+    private val _videoFolders = MutableStateFlow<List<VideoFolder>>(emptyList())
+    val videoFolders: StateFlow<List<VideoFolder>> = _videoFolders
+    var hasVideoPermission by mutableStateOf(false)
+    var videosLoading by mutableStateOf(false)
+        private set
+
+    /** Where each video was left, for the progress bars; refreshed when the video screen is shown again. */
+    private val _videoPositions = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    val videoPositions: StateFlow<Map<Long, Long>> = _videoPositions
+    private val _watched = MutableStateFlow<Set<Long>>(emptySet())
+    val watched: StateFlow<Set<Long>> = _watched
+
+    fun refreshVideoProgress() {
+        _videoPositions.value = store.allVideoPositions()
+        _watched.value = store.watchedVideos()
+    }
+
+    fun refreshVideos() {
+        if (!hasVideoPermission || videosLoading) return
+        videosLoading = true
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { MediaRepository.loadVideos(getApplication<Application>()) }
+            val folders = withContext(Dispatchers.Default) { MediaRepository.videoFoldersOf(list) }
+            _videos.value = list
+            _videoFolders.value = folders
+            refreshVideoProgress()
+            videosLoading = false
+        }
+    }
+
     // -- settings --------------------------------------------------------------------------------------------
 
     val settings = MutableStateFlow(store.loadSettings())
@@ -91,6 +127,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val n = change(settings.value)
         settings.value = n
         store.saveSettings(n)
+        PlayerHub.applySettings(n)
     }
 
     fun setMinDuration(sec: Int) {
@@ -144,6 +181,13 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(playlistId: Long) {
         savePlaylists(_playlists.value.filter { it.id != playlistId })
+    }
+
+    /** Keeps the current queue as a playlist, so a good mix is not lost when something else starts. */
+    fun saveQueueAsPlaylist(name: String): Long? {
+        val ids = PlayerHub.queue().map { it.id }.filter { it >= 0 }
+        if (ids.isEmpty()) return null
+        return createPlaylist(name, ids)
     }
 
     fun playlistSongs(p: Playlist): List<Song> = p.songIds.mapNotNull { byId[it] }
