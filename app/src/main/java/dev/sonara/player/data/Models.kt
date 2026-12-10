@@ -1,0 +1,93 @@
+package dev.sonara.player.data
+
+import android.content.ContentUris
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+
+data class Song(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumId: Long,
+    val durationMs: Long,
+    val track: Int,
+    val year: Int,
+    val dateAdded: Long,
+    val size: Long,
+    val folder: String,
+    val fileName: String,
+    val mime: String,
+) {
+    val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+    val artUri: Uri get() = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+
+    fun toMediaItem(): MediaItem {
+        val extras = Bundle().apply {
+            putLong("albumId", albumId)
+            putLong("dur", durationMs)
+        }
+        return MediaItem.Builder()
+            .setMediaId(id.toString())
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .setAlbumTitle(album)
+                    .setArtworkUri(artUri)
+                    .setExtras(extras)
+                    .build()
+            )
+            .build()
+    }
+}
+
+data class Album(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val year: Int,
+    val songs: List<Song>,
+)
+
+data class Artist(
+    val name: String,
+    val albums: List<Album>,
+    val songs: List<Song>,
+)
+
+data class Folder(
+    val path: String,
+    val name: String,
+    val songs: List<Song>,
+)
+
+data class Playlist(
+    val id: Long,
+    val name: String,
+    val songIds: List<Long>,
+)
+
+/** What the user chose to look and feel like. */
+data class Settings(
+    /** 0 follow the system, 1 dark, 2 light, 3 AMOLED black. */
+    val themeMode: Int = 1,
+    val accent: Int = 0xFFFF4D6D.toInt(),
+    val albumColors: Boolean = true,
+    val minDurationSec: Int = 30,
+    val keepScreenOn: Boolean = false,
+    val showVisualizer: Boolean = false,
+    val gridAlbums: Boolean = true,
+    val songSort: Int = 0,
+)
+
+enum class SongSort(val label: String) {
+    Title("Title"), Artist("Artist"), Album("Album"), Recent("Recently added"), Longest("Longest"), MostPlayed("Most played")
+}
+
+const val UNKNOWN_ARTIST = "Unknown artist"
+const val UNKNOWN_ALBUM = "Unknown album"

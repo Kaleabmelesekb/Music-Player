@@ -1,0 +1,433 @@
+package dev.sonara.player.player
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import dev.sonara.player.data.Song
+import dev.sonara.player.data.Store
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+/** What the screens need to know about playback, as one immutable snapshot. */
+data class PlayerUi(
+    val isPlaying: Boolean = false,
+    val buffering: Boolean = false,
+    val currentId: Long = -1L,
+    val currentIndex: Int = -1,
+    val queueSize: Int = 0,
+    val queueVersion: Int = 0,
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val albumId: Long = -1L,
+    val durationMs: Long = 0L,
+    val shuffle: Boolean = false,
+    val repeat: Int = Player.REPEAT_MODE_OFF,
+    val speed: Float = 1f,
+    val pitch: Float = 1f,
+    val sleepRemainingMs: Long = 0L,
+    val sleepEndOfTrack: Boolean = false,
+    val audioSession: Int = 0,
+    val source: String = "",
+) {
+    val hasTrack: Boolean get() = currentIndex >= 0
+}
+
+data class Stats(
+    val counts: Map<Long, Int> = emptyMap(),
+    val recents: List<Long> = emptyList(),
+)
+
+/** One queue entry as the queue sheet shows it. */
+data class QueueEntry(
+    val index: Int,
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val albumId: Long,
+    val durationMs: Long,
+)
+
+/**
+ * The one player. The screens and the media-session service share it, so playback goes on while the app is closed
+ * and the notification, the lock screen and the headset buttons all talk to the same queue.
+ */
+object PlayerHub {
+    private var inited = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    lateinit var appContext: Context
+        private set
+    lateinit var player: ExoPlayer
+        private set
+    lateinit var store: Store
+        private set
+    lateinit var effects: Effects
+        private set
+    val visualizer = VisualizerHub()
+
+    private val _ui = MutableStateFlow(PlayerUi())
+    val ui: StateFlow<PlayerUi> = _ui
+
+    private val _stats = MutableStateFlow(Stats())
+    val stats: StateFlow<Stats> = _stats
+
+    private var queueVersion = 0
+    private var source = ""
+    private var countedFor = -1L
+    private var sleepJob: Job? = null
+    private var sleepEndOfTrack = false
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            refresh()
+        }
+
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            queueVersion++
+            refresh()
+            saveQueue(resetPosition = false)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            countedFor = -1L
+            mediaItem?.mediaId?.toLongOrNull()?.takeIf { it >= 0 }?.let { remember(it) }
+            if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                player.pause()
+                cancelSleep()
+            }
+            saveQueue(resetPosition = true)
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED && sleepEndOfTrack) cancelSleep()
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            effects.attach(audioSessionId)
+            refresh()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            // A file that vanished or cannot be decoded: move on rather than stall.
+            if (player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
+    @Synchronized
+    fun init(context: Context) {
+        if (inited) return
+        inited = true
+        appContext = context.applicationContext
+        store = Store(appContext)
+        effects = Effects(store)
+        player = ExoPlayer.Builder(appContext)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+        player.shuffleModeEnabled = store.getBool("shuffle", false)
+        player.repeatMode = store.getInt("repeat", Player.REPEAT_MODE_OFF)
+        player.playbackParameters = PlaybackParameters(store.getFloat("speed", 1f), store.getFloat("pitch", 1f))
+        player.addListener(listener)
+        _stats.value = Stats(store.loadCounts(), store.loadRecents())
+        effects.attach(player.audioSessionId)
+        refresh()
+        scope.launch { ticker() }
+    }
+
+    /** Once a second: counts a play after half a song (or 30 seconds), and keeps the resume point fresh. */
+    private suspend fun ticker() {
+        var n = 0
+        while (true) {
+            delay(1000)
+            if (!player.isPlaying) continue
+            val id = player.currentMediaItem?.mediaId?.toLongOrNull() ?: continue
+            val dur = if (player.duration == C.TIME_UNSET) 0L else player.duration
+            val threshold = if (dur > 0) minOf(30_000L, dur / 2) else 30_000L
+            if (id >= 0 && id != countedFor && player.currentPosition >= threshold) {
+                countedFor = id
+                val counts = _stats.value.counts.toMutableMap()
+                counts[id] = (counts[id] ?: 0) + 1
+                store.saveCounts(counts)
+                _stats.value = _stats.value.copy(counts = counts)
+            }
+            if (++n % 5 == 0) store.putLong("q_pos", player.currentPosition)
+        }
+    }
+
+    private fun remember(id: Long) {
+        val list = (listOf(id) + _stats.value.recents.filter { it != id }).take(80)
+        store.saveRecents(list)
+        _stats.value = _stats.value.copy(recents = list)
+    }
+
+    private fun refresh() {
+        val p = player
+        val item = p.currentMediaItem
+        val md = item?.mediaMetadata
+        val dur = if (p.duration == C.TIME_UNSET) md?.extras?.getLong("dur") ?: 0L else p.duration
+        _ui.value = _ui.value.copy(
+            isPlaying = p.isPlaying,
+            buffering = p.playbackState == Player.STATE_BUFFERING,
+            currentId = item?.mediaId?.toLongOrNull() ?: -1L,
+            currentIndex = if (item == null) -1 else p.currentMediaItemIndex,
+            queueSize = p.mediaItemCount,
+            queueVersion = queueVersion,
+            title = md?.title?.toString().orEmpty(),
+            artist = md?.artist?.toString().orEmpty(),
+            album = md?.albumTitle?.toString().orEmpty(),
+            albumId = md?.extras?.getLong("albumId", -1L) ?: -1L,
+            durationMs = dur,
+            shuffle = p.shuffleModeEnabled,
+            repeat = p.repeatMode,
+            speed = p.playbackParameters.speed,
+            pitch = p.playbackParameters.pitch,
+            audioSession = p.audioSessionId,
+            source = source,
+        )
+    }
+
+    private fun ensureService() {
+        try {
+            appContext.startService(Intent(appContext, PlaybackService::class.java))
+        } catch (_: Throwable) {
+        }
+    }
+
+    // -- starting playback -----------------------------------------------------------------------------------
+
+    fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean = false, from: String = "") {
+        if (songs.isEmpty()) return
+        source = from
+        player.shuffleModeEnabled = shuffle
+        store.putBool("shuffle", shuffle)
+        player.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, songs.lastIndex), 0L)
+        player.prepare()
+        player.play()
+        ensureService()
+        refresh()
+    }
+
+    fun shuffleAll(songs: List<Song>, from: String = "") {
+        if (songs.isEmpty()) return
+        playSongs(songs, Random.nextInt(songs.size), shuffle = true, from = from)
+    }
+
+    fun playExternal(uri: Uri, name: String) {
+        val item = MediaItem.Builder()
+            .setMediaId("-1")
+            .setUri(uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(name)
+                    .setArtist("")
+                    .setExtras(Bundle().apply { putLong("albumId", -1L) })
+                    .build()
+            )
+            .build()
+        source = "Opened file"
+        player.setMediaItem(item)
+        player.prepare()
+        player.play()
+        ensureService()
+    }
+
+    fun jumpTo(index: Int) {
+        if (index !in 0 until player.mediaItemCount) return
+        player.seekTo(index, 0L)
+        player.play()
+        ensureService()
+    }
+
+    fun playNext(song: Song) {
+        if (player.mediaItemCount == 0) {
+            playSongs(listOf(song), 0, from = "Queue")
+            return
+        }
+        player.addMediaItem(player.currentMediaItemIndex + 1, song.toMediaItem())
+    }
+
+    fun addToQueue(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        if (player.mediaItemCount == 0) {
+            playSongs(songs, 0, from = "Queue")
+            return
+        }
+        player.addMediaItems(songs.map { it.toMediaItem() })
+    }
+
+    fun removeAt(index: Int) {
+        if (index in 0 until player.mediaItemCount) player.removeMediaItem(index)
+    }
+
+    fun moveUpNext(index: Int) {
+        val cur = player.currentMediaItemIndex
+        if (index == cur || index !in 0 until player.mediaItemCount) return
+        val target = if (index > cur) cur + 1 else cur
+        player.moveMediaItem(index, target)
+    }
+
+    fun clearQueue() {
+        player.clearMediaItems()
+        player.stop()
+        store.putLongList("q_ids", emptyList())
+    }
+
+    fun queue(): List<QueueEntry> {
+        val p = player
+        return (0 until p.mediaItemCount).map { i ->
+            val item = p.getMediaItemAt(i)
+            val md = item.mediaMetadata
+            QueueEntry(
+                index = i,
+                id = item.mediaId.toLongOrNull() ?: -1L,
+                title = md.title?.toString().orEmpty(),
+                artist = md.artist?.toString().orEmpty(),
+                albumId = md.extras?.getLong("albumId", -1L) ?: -1L,
+                durationMs = md.extras?.getLong("dur", 0L) ?: 0L,
+            )
+        }
+    }
+
+    // -- transport -------------------------------------------------------------------------------------------
+
+    fun toggle() {
+        if (player.isPlaying) player.pause()
+        else {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0, 0L)
+            player.play()
+            ensureService()
+        }
+    }
+
+    fun next() {
+        if (player.hasNextMediaItem()) player.seekToNextMediaItem()
+        else if (player.repeatMode == Player.REPEAT_MODE_ALL && player.mediaItemCount > 0) player.seekTo(0, 0L)
+    }
+
+    fun previous() {
+        player.seekToPrevious()
+    }
+
+    fun seekTo(ms: Long) {
+        player.seekTo(ms.coerceAtLeast(0L))
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val dur = if (player.duration == C.TIME_UNSET) Long.MAX_VALUE else player.duration
+        player.seekTo((player.currentPosition + deltaMs).coerceIn(0L, dur))
+    }
+
+    fun toggleShuffle() {
+        player.shuffleModeEnabled = !player.shuffleModeEnabled
+        store.putBool("shuffle", player.shuffleModeEnabled)
+    }
+
+    fun cycleRepeat() {
+        player.repeatMode = when (player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        store.putInt("repeat", player.repeatMode)
+    }
+
+    fun setSpeedPitch(speed: Float, pitch: Float) {
+        val s = speed.coerceIn(0.5f, 2f)
+        val pt = pitch.coerceIn(0.5f, 2f)
+        player.playbackParameters = PlaybackParameters(s, pt)
+        store.putFloat("speed", s)
+        store.putFloat("pitch", pt)
+    }
+
+    // -- sleep timer -----------------------------------------------------------------------------------------
+
+    fun sleepAfter(minutes: Int) {
+        cancelSleep()
+        val end = SystemClock.elapsedRealtime() + minutes * 60_000L
+        sleepJob = scope.launch {
+            while (true) {
+                val left = end - SystemClock.elapsedRealtime()
+                if (left <= 0) break
+                _ui.value = _ui.value.copy(sleepRemainingMs = left)
+                delay(1000)
+            }
+            fadeOutAndPause()
+            _ui.value = _ui.value.copy(sleepRemainingMs = 0L)
+        }
+    }
+
+    fun sleepAtEndOfTrack() {
+        cancelSleep()
+        sleepEndOfTrack = true
+        _ui.value = _ui.value.copy(sleepEndOfTrack = true)
+    }
+
+    fun cancelSleep() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepEndOfTrack = false
+        _ui.value = _ui.value.copy(sleepRemainingMs = 0L, sleepEndOfTrack = false)
+    }
+
+    private suspend fun fadeOutAndPause() {
+        val v0 = player.volume
+        for (i in 20 downTo 1) {
+            player.volume = v0 * i / 20f
+            delay(150)
+        }
+        player.pause()
+        player.volume = v0
+    }
+
+    // -- remembering the queue -------------------------------------------------------------------------------
+
+    private fun saveQueue(resetPosition: Boolean) {
+        val p = player
+        val ids = (0 until p.mediaItemCount).mapNotNull { p.getMediaItemAt(it).mediaId.toLongOrNull()?.takeIf { id -> id >= 0 } }
+        store.putLongList("q_ids", ids)
+        store.putInt("q_idx", p.currentMediaItemIndex.coerceAtLeast(0))
+        if (resetPosition) store.putLong("q_pos", 0L)
+    }
+
+    /** Puts the last queue back, paused at the place it was left. */
+    fun restore(library: Map<Long, Song>) {
+        if (player.mediaItemCount > 0) return
+        val ids = store.getLongList("q_ids")
+        val items = ids.mapNotNull { library[it]?.toMediaItem() }
+        if (items.isEmpty()) return
+        val idx = store.getInt("q_idx", 0).coerceIn(0, items.lastIndex)
+        player.setMediaItems(items, idx, store.getLong("q_pos", 0L))
+        player.prepare()
+        player.pause()
+    }
+}
