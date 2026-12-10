@@ -14,7 +14,9 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import dev.sonara.player.data.Settings
 import dev.sonara.player.data.Song
 import dev.sonara.player.data.Store
@@ -150,6 +152,58 @@ object PlayerHub {
         }
     }
 
+    /** Video decoding: 0 = hardware only, 1 = hardware first with software as backup, 2 = software first. */
+    @Volatile
+    var decoderMode: Int = 1
+        private set
+
+    /** When on, audio skips the phone's own decoders and goes through the bundled FFmpeg ones. */
+    @Volatile
+    var softwareAudio: Boolean = false
+        private set
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private val codecSelector = MediaCodecSelector { mime, secure, tunneling ->
+        val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+        when {
+            MimeTypes.isAudio(mime) -> if (softwareAudio) emptyList() else all
+            MimeTypes.isVideo(mime) -> when (decoderMode) {
+                0 -> all.filter { it.hardwareAccelerated }
+                2 -> all.sortedBy { if (it.hardwareAccelerated) 1 else 0 }
+                else -> all
+            }
+            else -> all
+        }
+    }
+
+    fun setDecoderMode(mode: Int) {
+        decoderMode = mode.coerceIn(0, 2)
+        store.putInt("decoder", decoderMode)
+        rebuildCodecs()
+    }
+
+    fun setSoftwareAudio(on: Boolean) {
+        softwareAudio = on
+        store.putBool("sw_audio", on)
+        rebuildCodecs()
+    }
+
+    /** The player only asks for a decoder when a stream starts, so a quick off and on makes it ask again. */
+    private fun rebuildCodecs() {
+        val before = player.trackSelectionParameters
+        val videoWasOff = before.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
+        val audioWasOff = before.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)
+        player.trackSelectionParameters = before.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+        scope.launch {
+            delay(120)
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, videoWasOff)
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, audioWasOff).build()
+        }
+    }
+
     @Synchronized
     @androidx.annotation.OptIn(UnstableApi::class)
     fun init(context: Context) {
@@ -160,8 +214,11 @@ object PlayerHub {
         effects = Effects(store)
         // The FFmpeg extension is tried after the phone's own decoders, so it only steps in for sound the phone
         // cannot play (AC3, E-AC3, DTS, TrueHD, and so on), the most common reason a video plays without audio.
+        decoderMode = store.getInt("decoder", 1)
+        softwareAudio = store.getBool("sw_audio", false)
         val renderers = DefaultRenderersFactory(appContext)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setMediaCodecSelector(codecSelector)
             .setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(appContext, renderers)
             .setAudioAttributes(

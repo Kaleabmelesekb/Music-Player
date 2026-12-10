@@ -4,61 +4,56 @@ package dev.sonara.player.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.PictureInPictureAlt
-import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.TextFields
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,237 +70,499 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-@Composable
-private fun SheetTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-}
+/** One round button, in the quick row under the title and in the expanded panel. */
+class QuickAction(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+    val active: Boolean = false,
+    val text: String? = null,
+    val onClick: () -> Unit,
+)
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 2.dp),
-    )
-}
+// -- the panel frame ---------------------------------------------------------------------------------------
 
+/** A panel that slides over the right side of the picture, the way MX Player's menus do. Tapping outside closes it. */
 @Composable
-private fun ChoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-        )
-        if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+fun SidePanel(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val cfg = LocalConfiguration.current
+    val width = if (cfg.screenWidthDp > 600) 400 else (cfg.screenWidthDp * 0.9f).toInt()
+    val none = remember { MutableInteractionSource() }
+    Box(Modifier.fillMaxSize().clickable(interactionSource = none, indication = null, onClick = onClose)) {
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(width.dp)
+                .background(Brush.horizontalGradient(0f to Color.Transparent, 0.16f to Color.Black.copy(alpha = 0.8f), 1f to Color.Black.copy(alpha = 0.92f)))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        ) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 44.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
+                content = content,
+            )
+        }
     }
 }
 
-// -- audio and subtitles -----------------------------------------------------------------------------------
+@Composable
+private fun PanelTitle(text: String, onBack: (() -> Unit)? = null) {
+    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            IconButton(onClick = onBack, modifier = Modifier.padding(end = 6.dp)) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
+        }
+        Text(text, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+    }
+}
 
 @Composable
-fun TracksSheet(activity: VideoActivity, style: SubtitleStyle, onClose: () -> Unit, onStyle: () -> Unit) {
-    val player = activity.player
+private fun PanelHeading(text: String) {
+    Text(text, color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(
+            selected = selected, onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary, unselectedColor = Color.White.copy(alpha = 0.55f)),
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(label, color = Color.White, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    Row(modifier.clickable { onChange(!checked) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(
+            checked = checked, onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = MaterialTheme.colorScheme.primary, uncheckedColor = Color.White.copy(alpha = 0.55f),
+                checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = Color.White, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun LinkRow(label: String, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(18.dp))
+        }
+        Text(label, color = Color.White, fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun Pill(label: String, selected: Boolean = false, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
+        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.16f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    )
+}
+
+/** A round icon button with its name under it. */
+@Composable
+fun CircleAction(a: QuickAction, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = a.onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(if (a.active) MaterialTheme.colorScheme.primary.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (a.text != null) {
+                Text(a.text, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            } else {
+                Icon(a.icon, a.label, tint = if (a.active) MaterialTheme.colorScheme.onPrimary else Color.White, modifier = Modifier.size(26.dp))
+            }
+        }
+        Text(
+            a.label, color = Color.White, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 2, lineHeight = 13.sp,
+            modifier = Modifier.padding(top = 5.dp),
+        )
+    }
+}
+
+// -- tracks ------------------------------------------------------------------------------------------------
+
+/** The player's tracks, refreshed whenever they or the selection change. */
+@Composable
+private fun rememberTracks(player: Player): Pair<Tracks, Int> {
     var tracks by remember { mutableStateOf(player.currentTracks) }
+    var version by remember { mutableIntStateOf(0) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
-            override fun onTracksChanged(t: Tracks) { tracks = t }
+            override fun onTracksChanged(t: Tracks) { tracks = t; version++ }
+            override fun onTrackSelectionParametersChanged(parameters: androidx.media3.common.TrackSelectionParameters) { version++ }
         }
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
-    val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
-    val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }
+    return tracks to version
+}
+
+private fun languageName(code: String?): String? =
+    code?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
+
+@Composable
+fun AudioPanel(activity: VideoActivity, onClose: () -> Unit) {
+    val player = activity.player
+    val (tracks, _) = rememberTracks(player)
+    val audioOff = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)
+    var software by remember { mutableStateOf(PlayerHub.softwareAudio) }
+    val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
+
+    SidePanel(onClose) {
+        PanelTitle("Audio Track")
+        var n = 0
+        groups.forEach { g ->
+            for (i in 0 until g.length) {
+                n++
+                val f = g.getTrackFormat(i)
+                val name = f.label ?: languageName(f.language)
+                val label = "Audio track #$n" + (name?.let { " - $it" } ?: "") + if (f.channelCount > 2) " · ${f.channelCount - 1}.1" else ""
+                RadioRow(label, g.isTrackSelected(i) && !audioOff) {
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                        .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                }
+            }
+        }
+        if (groups.isEmpty()) Text("This video has no audio track the phone can play.", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 8.dp))
+        RadioRow("Disable", audioOff) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+        }
+        CheckRow("Use SW audio decoder", software) { v -> software = v; PlayerHub.setSoftwareAudio(v) }
+        Text(
+            "Sends sound through the built-in FFmpeg decoders: AC3, E-AC3, DTS, TrueHD and more. Try it when a video has no sound.",
+            color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+        )
+    }
+}
+
+@Composable
+fun SubtitlePanel(activity: VideoActivity, onClose: () -> Unit, onStyle: () -> Unit) {
+    val player = activity.player
+    val (tracks, _) = rememberTracks(player)
+    val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }
     val textDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
     val usingExternal = activity.activeExternal >= 0
-    val textOff = !usingExternal && (textDisabled || text.none { it.isSelected })
+    val off = !usingExternal && (textDisabled || groups.none { it.isSelected })
 
-    fun label(g: Tracks.Group, i: Int, kind: String): String {
-        val f = g.getTrackFormat(i)
-        val lang = f.language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
-        val name = f.label ?: lang ?: "$kind ${i + 1}"
-        val extra = if (kind == "Audio") buildString {
-            if (f.channelCount > 0) append(" · " + when {
-                f.channelCount > 2 -> "${f.channelCount - 1}.1"
-                f.channelCount == 2 -> "stereo"
-                else -> "mono"
-            })
-            f.sampleMimeType?.substringAfter('/')?.uppercase()?.let { append(" · $it") }
-        } else ""
-        return name + extra
-    }
+    SidePanel(onClose) {
+        PanelTitle("Subtitle")
+        RadioRow("Off", off) {
+            activity.selectExternal(-1)
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        }
+        var n = 0
+        groups.forEach { g ->
+            for (i in 0 until g.length) {
+                n++
+                val f = g.getTrackFormat(i)
+                val name = f.label ?: languageName(f.language)
+                RadioRow("Subtitle #$n" + (name?.let { " - $it" } ?: ""), g.isTrackSelected(i) && !off && !usingExternal) {
+                    activity.selectExternal(-1)
+                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                }
+            }
+        }
+        activity.externalSubs.forEachIndexed { i, s ->
+            RadioRow(s.name, activity.activeExternal == i) { activity.selectExternal(i) }
+        }
+        Spacer(Modifier.height(6.dp))
+        LinkRow("Open", Icons.Rounded.FolderOpen) { onClose(); activity.pickSubtitle() }
+        LinkRow("Customization", Icons.Rounded.TextFields, onStyle)
 
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
-            SheetTitle("Audio")
-            if (audio.isEmpty()) Text("This video has one audio track.", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            audio.forEach { g ->
-                for (i in 0 until g.length) {
-                    ChoiceRow(label(g, i, "Audio"), g.isTrackSelected(i)) {
-                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                        onClose()
-                    }
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            SheetTitle("Subtitles")
-            ChoiceRow("Off", textOff) {
-                activity.selectExternal(-1)
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-                onClose()
-            }
-            text.forEach { g ->
-                for (i in 0 until g.length) {
-                    ChoiceRow(label(g, i, "Subtitle"), g.isTrackSelected(i) && !textOff && !usingExternal) {
-                        activity.selectExternal(-1)
-                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                            .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                        onClose()
-                    }
-                }
-            }
-            activity.externalSubs.forEachIndexed { i, s ->
-                ChoiceRow("File: ${s.name}", activity.activeExternal == i) { activity.selectExternal(i); onClose() }
-            }
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onClose(); activity.pickSubtitle() }) { Text("Load a subtitle file…") }
-                TextButton(onClick = onStyle) { Text("Style") }
-            }
-            if (usingExternal) {
-                SectionLabel("Timing")
-                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    for (step in listOf(-500L, -100L)) {
-                        OutlinedButton(onClick = { activity.subtitleDelayMs += step }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
-                            Text("${step / 1000.0}")
-                        }
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        "%+.1f s".format(activity.subtitleDelayMs / 1000.0), style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.width(64.dp), textAlign = TextAlign.Center,
-                    )
-                    for (step in listOf(100L, 500L)) {
-                        Spacer(Modifier.width(6.dp))
-                        OutlinedButton(onClick = { activity.subtitleDelayMs += step }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
-                            Text("+${step / 1000.0}")
-                        }
-                    }
-                    TextButton(onClick = { activity.subtitleDelayMs = 0L }) { Text("Reset") }
-                }
+        PanelHeading("Synchronization")
+        if (usingExternal) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("−0.5") { activity.subtitleDelayMs -= 500 }
+                Pill("−0.1") { activity.subtitleDelayMs -= 100 }
                 Text(
-                    "Positive delays show the text later. Works for loaded subtitle files.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    "%+.1f s".format(activity.subtitleDelayMs / 1000.0), color = Color.White, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(62.dp), textAlign = TextAlign.Center,
                 )
+                Pill("+0.1") { activity.subtitleDelayMs += 100 }
+                Pill("+0.5") { activity.subtitleDelayMs += 500 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
+            Pill("Reset") { activity.subtitleDelayMs = 0L }
+            Text("A positive delay shows the text later.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            Text("Delay works for subtitle files you open. Tracks inside the video can't be shifted.", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
         }
     }
 }
 
 @Composable
-fun SubtitleStyleSheet(style: SubtitleStyle, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = { style.save(); onClose() }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
-            Text("Subtitle style", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(12.dp))
-            Text("Size  ${(style.size * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(value = style.size, onValueChange = { style.size = (it * 20).roundToInt() / 20f }, valueRange = 0.6f..2.2f)
-            Text("Height from the bottom  ${(style.bottom * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(value = style.bottom, onValueChange = { style.bottom = (it * 100).roundToInt() / 100f }, valueRange = 0f..0.4f)
-            Text("Colour", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                SubtitleStyle.Colors.forEach { c ->
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(c))
-                            .clickable { style.color = c },
-                        contentAlignment = Alignment.Center,
-                    ) { if (style.color == c) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) }
-                }
+fun SubtitleStylePanel(style: SubtitleStyle, onBack: () -> Unit) {
+    val back = { style.save(); onBack() }
+    SidePanel(back) {
+        PanelTitle("Customization", back)
+        Text("Size  ${(style.size * 100).roundToInt()}%", color = Color.White, fontSize = 15.sp)
+        Slider(value = style.size, onValueChange = { style.size = (it * 20).roundToInt() / 20f }, valueRange = 0.6f..2.2f)
+        Text("Height from the bottom  ${(style.bottom * 100).roundToInt()}%", color = Color.White, fontSize = 15.sp)
+        Slider(value = style.bottom, onValueChange = { style.bottom = (it * 100).roundToInt() / 100f }, valueRange = 0f..0.4f)
+        Text("Colour", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            SubtitleStyle.Colors.forEach { c ->
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(Color(c)).clickable { style.color = c },
+                    contentAlignment = Alignment.Center,
+                ) { if (style.color == c) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) }
             }
-            Text("Background", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                SubtitleStyle.BackgroundNames.forEachIndexed { i, name ->
-                    FilterChip(selected = style.background == i, onClick = { style.background = i }, label = { Text(name) })
-                }
-            }
-            // A live sample so the choices are visible.
-            Box(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B2B38)).padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "Sample subtitle line", color = Color(style.color), fontWeight = FontWeight.SemiBold,
-                    fontSize = (18 * style.size).coerceAtMost(40f).sp,
-                    modifier = if (style.background == 1) Modifier.background(Color.Black.copy(alpha = 0.6f)) else Modifier,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
         }
-    }
-}
-
-// -- speed -------------------------------------------------------------------------------------------------
-
-@Composable
-fun SpeedSheet(speed: Float, onClose: () -> Unit) {
-    val player = PlayerHub.player
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp)) {
-            Text("Playback speed", style = MaterialTheme.typography.titleMedium)
+        Text("Background", color = Color.White, fontSize = 15.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+            SubtitleStyle.BackgroundNames.forEachIndexed { i, name -> Pill(name, style.background == i) { style.background = i } }
+        }
+        Box(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B2B38)).padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
-                "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}x", style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center,
+                "Sample subtitle line", color = Color(style.color), fontWeight = FontWeight.SemiBold,
+                fontSize = (18 * style.size).coerceAtMost(40f).sp,
+                modifier = if (style.background == 1) Modifier.background(Color.Black.copy(alpha = 0.6f)) else Modifier,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { player.setPlaybackSpeed((speed - 0.05f).coerceAtLeast(0.25f)) }) { Text("−0.05") }
-                Slider(
-                    value = speed, onValueChange = { player.setPlaybackSpeed((it * 20).roundToInt() / 20f) },
-                    valueRange = 0.25f..4f, modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { player.setPlaybackSpeed((speed + 0.05f).coerceAtMost(4f)) }) { Text("+0.05") }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                items(listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f, 4f)) { s ->
-                    FilterChip(
-                        selected = abs(speed - s) < 0.01f, onClick = { player.setPlaybackSpeed(s) },
-                        label = { Text("${"%.2f".format(s).trimEnd('0').trimEnd('.')}x") },
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
-// -- queue ----------------------------------------------------------------------------------------------------
+// -- speed, queue ------------------------------------------------------------------------------------------
+
+private fun speedText(s: Float) = "${"%.2f".format(s).trimEnd('0').trimEnd('.')}x"
 
 @Composable
-fun VideoQueueSheet(onClose: () -> Unit) {
+fun SpeedPanel(speed: Float, onClose: () -> Unit) {
+    val player = PlayerHub.player
+    SidePanel(onClose) {
+        PanelTitle("Playback speed")
+        Text(speedText(speed), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { player.setPlaybackSpeed((speed - 0.05f).coerceAtLeast(0.25f)) }) { Text("−0.05") }
+            Slider(
+                value = speed, onValueChange = { player.setPlaybackSpeed((it * 20).roundToInt() / 20f) },
+                valueRange = 0.25f..4f, modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { player.setPlaybackSpeed((speed + 0.05f).coerceAtMost(4f)) }) { Text("+0.05") }
+        }
+        Spacer(Modifier.height(8.dp))
+        listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 3f, 4f).chunked(3).forEach { row ->
+            Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { s -> Pill(speedText(s), abs(speed - s) < 0.01f) { player.setPlaybackSpeed(s) } }
+            }
+        }
+    }
+}
+
+@Composable
+fun QueuePanel(onClose: () -> Unit) {
     val player = PlayerHub.player
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
     val titles = remember(ui.queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaMetadata.title?.toString().orEmpty() } }
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding()) {
-            SheetTitle("Up next")
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                itemsIndexed(titles) { i, t ->
-                    ChoiceRow("${i + 1}.  $t", i == ui.currentIndex) { player.seekTo(i, 0L); player.play(); onClose() }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
+    SidePanel(onClose) {
+        PanelTitle("Up next")
+        titles.forEachIndexed { i, t ->
+            RadioRow("${i + 1}.  $t", i == ui.currentIndex) { player.seekTo(i, 0L); player.play(); onClose() }
         }
     }
 }
 
-// -- info, sleep -------------------------------------------------------------------------------------------
+// -- sound -------------------------------------------------------------------------------------------------
+
+@Composable
+fun EqualizerPanel(onClose: () -> Unit) {
+    val eq by PlayerHub.effects.state.collectAsStateWithLifecycle()
+    val fx = PlayerHub.effects
+    SidePanel(onClose) {
+        PanelTitle("Equalizer")
+        if (!eq.available) {
+            Text("The equalizer attaches once the sound starts. Try again in a moment.", color = Color.White.copy(alpha = 0.7f))
+        } else {
+            ToggleRow("On", eq.enabled) { fx.setEnabled(it) }
+            if (eq.presets.isNotEmpty()) {
+                PanelHeading("Presets")
+                eq.presets.withIndex().chunked(2).forEach { row ->
+                    Row(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (i, name) -> Pill(name, eq.preset == i) { fx.usePreset(i) } }
+                    }
+                }
+            }
+            PanelHeading("Bands")
+            eq.freqsHz.forEachIndexed { i, hz ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (hz >= 1000) "${hz / 1000}k" else "$hz", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(40.dp))
+                    Slider(
+                        value = eq.levels.getOrElse(i) { 0 }.toFloat(),
+                        onValueChange = { fx.setBand(i, it.roundToInt()) },
+                        valueRange = eq.minLevel.toFloat()..eq.maxLevel.toFloat(),
+                        enabled = eq.enabled, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            TextButton(onClick = { fx.reset() }) { Text("Reset") }
+        }
+    }
+}
+
+@Composable
+fun AudioEffectPanel(onClose: () -> Unit) {
+    val eq by PlayerHub.effects.state.collectAsStateWithLifecycle()
+    val fx = PlayerHub.effects
+    SidePanel(onClose) {
+        PanelTitle("Audio Effect")
+        if (!eq.available) {
+            Text("Effects attach once the sound starts. Try again in a moment.", color = Color.White.copy(alpha = 0.7f))
+        } else {
+            ToggleRow("Effects on", eq.enabled) { fx.setEnabled(it) }
+            Text("Bass boost  ${eq.bass / 10}%" + if (!eq.bassSupported) "  (not on this phone)" else "", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+            Slider(value = eq.bass / 10f, onValueChange = { fx.setBass((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.bassSupported)
+            Text("Virtualizer  ${eq.virt / 10}%" + if (!eq.virtSupported) "  (not on this phone)" else "", color = Color.White, fontSize = 15.sp)
+            Slider(value = eq.virt / 10f, onValueChange = { fx.setVirtualizer((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.virtSupported)
+            Text("Loudness boost  ${(eq.loudness / 15f).roundToInt()}%", color = Color.White, fontSize = 15.sp)
+            Slider(value = eq.loudness / 15f, onValueChange = { fx.setLoudness((it * 15).roundToInt()) }, valueRange = 0f..100f)
+        }
+    }
+}
+
+// -- shortcuts, bookmarks, more ------------------------------------------------------------------------
+
+@Composable
+fun QuickPanel(items: List<QuickAction>, shortcuts: Boolean, onShortcuts: (Boolean) -> Unit, onClose: () -> Unit) {
+    SidePanel(onClose) {
+        Spacer(Modifier.height(6.dp))
+        items.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { a -> CircleAction(a, Modifier.weight(1f)) }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        ToggleRow("Shortcuts", shortcuts, onShortcuts)
+    }
+}
+
+@Composable
+fun CustomisePanel(all: List<QuickAction>, enabled: Set<String>, onToggle: (String) -> Unit, onClose: () -> Unit) {
+    SidePanel(onClose) {
+        PanelTitle("Customise items")
+        Text("Pick the buttons shown under the title.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+        all.filter { it.key != "customise" }.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { a -> CheckRow(a.label, a.key in enabled, Modifier.weight(1f)) { onToggle(a.key) } }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+fun BookmarksPanel(activity: VideoActivity, positionMs: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
+    val id = activity.currentVideoId()
+    var marks by remember { mutableStateOf(if (id != null) PlayerHub.store.getLongList("bm_$id").sorted() else emptyList()) }
+    fun save(list: List<Long>) {
+        marks = list.distinct().sorted()
+        if (id != null) PlayerHub.store.putLongList("bm_$id", marks)
+    }
+    SidePanel(onClose) {
+        PanelTitle("Bookmarks")
+        LinkRow("Add bookmark at ${fmtTime(positionMs)}") { save(marks + positionMs) }
+        if (marks.isEmpty()) Text("Nothing saved for this video yet.", color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 8.dp))
+        marks.forEach { m ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    fmtTime(m), color = Color.White, fontSize = 18.sp,
+                    modifier = Modifier.weight(1f).clickable { onSeek(m); onClose() }.padding(vertical = 13.dp),
+                )
+                IconButton(onClick = { save(marks - m) }) { Icon(Icons.Rounded.Close, "Remove", tint = Color.White.copy(alpha = 0.7f)) }
+            }
+        }
+    }
+}
+
+@Composable
+fun MorePanel(items: List<QuickAction>, onClose: () -> Unit) {
+    SidePanel(onClose) {
+        PanelTitle("More")
+        PanelHeading("Tools")
+        items.forEach { a -> LinkRow(a.label, a.icon) { a.onClick() } }
+    }
+}
+
+// -- dialogs -----------------------------------------------------------------------------------------------
+
+@Composable
+fun DecoderDialog(onClose: () -> Unit, onChanged: (Int) -> Unit) {
+    var mode by remember { mutableIntStateOf(PlayerHub.decoderMode) }
+    val rows = listOf(
+        0 to "HW decoder" to "Hardware only. Smoothest, uses the least battery.",
+        1 to "HW+ decoder" to "Hardware first, software when the hardware cannot play it.",
+        2 to "SW decoder" to "Software first. Plays more formats, but heavy files may stutter.",
+    )
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Select decoder") },
+        text = {
+            Column {
+                rows.forEach { (pair, hint) ->
+                    val (m, name) = pair
+                    Row(
+                        Modifier.fillMaxWidth().clickable { mode = m; PlayerHub.setDecoderMode(m); onChanged(m); onClose() }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        RadioButton(selected = mode == m, onClick = null)
+                        Spacer(Modifier.width(14.dp))
+                        Column {
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+@Composable
+fun RenameDialog(current: String, onDone: (String) -> Unit, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Rename") },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { onDone(text.trim()) }, enabled = text.isNotBlank()) { Text("Rename") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}
 
 @Composable
 fun VideoInfoDialog(activity: VideoActivity, durationMs: Long, onClose: () -> Unit) {
@@ -315,6 +572,7 @@ fun VideoInfoDialog(activity: VideoActivity, durationMs: Long, onClose: () -> Un
     val rows = buildList {
         add("Title" to (p.mediaMetadata.title?.toString() ?: ""))
         add("Length" to fmtTime(durationMs))
+        add("Decoder" to when (PlayerHub.decoderMode) { 0 -> "Hardware"; 2 -> "Software first"; else -> "Hardware, software backup" })
         if (v != null) {
             add("Resolution" to "${v.width}×${v.height}")
             if (v.frameRate > 0) add("Frame rate" to "${"%.2f".format(v.frameRate).trimEnd('0').trimEnd('.')} fps")
@@ -375,86 +633,4 @@ fun VideoSleepDialog(onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
         dismissButton = { if (active) TextButton(onClick = { PlayerHub.cancelSleep(); onClose() }) { Text("Turn off") } },
     )
-}
-
-// -- more --------------------------------------------------------------------------------------------------
-
-@Composable
-private fun Tile(icon: ImageVector, label: String, sub: String? = null, active: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, null, tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    }
-}
-
-@Composable
-fun MoreSheet(
-    activity: VideoActivity,
-    speed: Float,
-    abA: Long?,
-    abB: Long?,
-    night: Boolean,
-    onClose: () -> Unit,
-    onOpen: (String) -> Unit,
-    onAb: () -> Unit,
-    onNight: () -> Unit,
-) {
-    val ui by PlayerHub.ui.collectAsStateWithLifecycle()
-    val player = activity.player
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            val sleeping = ui.sleepRemainingMs > 0 || ui.sleepEndOfTrack
-            val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                { m -> Tile(Icons.Rounded.Speed, "Speed", "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}x", abs(speed - 1f) > 0.01f, m) { onOpen("speed") } },
-                { m -> Tile(Icons.Rounded.Timer, "Sleep timer", if (sleeping) fmtTime(ui.sleepRemainingMs) else "Off", sleeping, m) { onOpen("sleep") } },
-                { m ->
-                    Tile(
-                        Icons.Rounded.SwapHoriz, "A–B repeat",
-                        when { abA == null -> "Set A"; abB == null -> "Set B"; else -> "On" }, abB != null, m, onAb,
-                    )
-                },
-                { m ->
-                    Tile(
-                        if (ui.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Loop",
-                        when (ui.repeat) { Player.REPEAT_MODE_ONE -> "This video"; Player.REPEAT_MODE_ALL -> "All"; else -> "Off" },
-                        ui.repeat != Player.REPEAT_MODE_OFF, m,
-                    ) {
-                        player.repeatMode = when (player.repeatMode) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
-                            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
-                            else -> Player.REPEAT_MODE_OFF
-                        }
-                    }
-                },
-                { m -> Tile(Icons.Rounded.NightsStay, "Night mode", if (night) "On" else "Off", night, m) { onNight() } },
-                { m ->
-                    Tile(Icons.Rounded.Headphones, "Background", if (activity.backgroundPlay) "Sound keeps on" else "Off", activity.backgroundPlay, m) {
-                        activity.backgroundPlay = !activity.backgroundPlay
-                    }
-                },
-                { m -> Tile(Icons.Rounded.ScreenRotation, "Rotate", null, false, m) { onClose(); activity.toggleRotation() } },
-                { m -> Tile(Icons.Rounded.PictureInPictureAlt, "Pop-out", null, false, m) { onClose(); activity.enterPip() } },
-                { m -> Tile(Icons.Rounded.TextFields, "Subtitle style", null, false, m) { onOpen("style") } },
-                { m -> Tile(Icons.Rounded.PlaylistPlay, "Up next", "${player.mediaItemCount}", false, m) { onOpen("queue") } },
-                { m -> Tile(Icons.Rounded.Info, "Info", null, false, m) { onOpen("info") } },
-                { m -> Tile(Icons.Rounded.Share, "Share", null, false, m) { onClose(); activity.shareCurrent() } },
-            )
-            tiles.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { t -> t(Modifier.weight(1f)) }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
 }

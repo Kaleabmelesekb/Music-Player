@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,7 +35,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
@@ -58,6 +82,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -69,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -154,7 +180,17 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var hud by remember { mutableStateOf<Hud?>(null) }
-    var sheet by remember { mutableStateOf<String?>(null) }
+    var panel by remember { mutableStateOf<String?>(null) }
+    var mirror by remember { mutableStateOf(false) }
+    var flip by remember { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(PlayerHub.player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) }
+    var decoder by remember { mutableIntStateOf(PlayerHub.decoderMode) }
+    var shortcuts by remember { mutableStateOf(PlayerHub.store.getBool("vp_shortcuts", true)) }
+    val viewRef = remember { arrayOfNulls<PlayerView>(1) }
+    val allKeys = remember { listOf("night", "customise", "shuffle", "mute", "sleep", "ab", "effect", "eq", "speed", "shot", "bg", "rotate", "loop", "mirror", "flip", "pip", "bookmark") }
+    var enabledKeys by remember {
+        mutableStateOf(PlayerHub.store.getString("vp_actions", "").split(',').filter { it.isNotBlank() }.toSet().ifEmpty { allKeys.toSet() })
+    }
     var scrub by remember { mutableStateOf<Float?>(null) }
     var boosted by remember { mutableStateOf(false) }
     var speedBefore by remember { mutableFloatStateOf(1f) }
@@ -195,8 +231,8 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             delay(20_000)
         }
     }
-    LaunchedEffect(controls, ui.isPlaying, sheet, scrub) {
-        if (controls && ui.isPlaying && sheet == null && scrub == null) {
+    LaunchedEffect(controls, ui.isPlaying, panel, scrub) {
+        if (controls && ui.isPlaying && panel == null && scrub == null) {
             delay(3500)
             controls = false
         }
@@ -208,6 +244,99 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         }
     }
 
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onTrackSelectionParametersChanged(parameters: androidx.media3.common.TrackSelectionParameters) {
+                muted = parameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)
+            }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+
+    fun open(name: String) {
+        panel = name
+        controls = false
+    }
+
+    fun toggleAb() {
+        when {
+            abA == null -> { abA = player.currentPosition; hud = Hud.Message("A set at ${fmtTime(abA!!)}") }
+            abB == null -> {
+                val t = player.currentPosition
+                if (t > abA!! + 500) { abB = t; hud = Hud.Message("Repeating A–B") } else hud = Hud.Message("B must be after A")
+            }
+            else -> { abA = null; abB = null; hud = Hud.Message("A–B repeat off") }
+        }
+    }
+
+    fun cycleAspect() {
+        zoom = 1f; panX = 0f; panY = 0f
+        resize = when (resize) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        hud = Hud.Message(
+            when (resize) {
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Crop to fill"
+                AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch"
+                else -> "Fit to screen"
+            }
+        )
+    }
+
+    val actions = listOf(
+        QuickAction("night", "Night Mode", Icons.Rounded.NightsStay, night) { night = !night },
+        QuickAction("customise", "Customise Items", Icons.Rounded.Edit) { open("customise") },
+        QuickAction("shuffle", "Shuffle", Icons.Rounded.Shuffle, ui.shuffle) {
+            player.shuffleModeEnabled = !player.shuffleModeEnabled
+            hud = Hud.Message(if (player.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
+        },
+        QuickAction("mute", "Mute", if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, muted) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !muted).build()
+        },
+        QuickAction("sleep", "Sleep Timer", Icons.Rounded.Timer, ui.sleepRemainingMs > 0 || ui.sleepEndOfTrack) { open("sleep") },
+        QuickAction("ab", "A - B Repeat", Icons.Rounded.SwapHoriz, abB != null) { toggleAb() },
+        QuickAction("effect", "Audio Effect", Icons.Rounded.GraphicEq) { open("fx") },
+        QuickAction("eq", "Equalizer", Icons.Rounded.Tune) { open("eq") },
+        QuickAction("speed", "Speed", Icons.Rounded.Speed, abs(ui.speed - 1f) > 0.01f, speedLabel(ui.speed).uppercase()) { open("speed") },
+        QuickAction("shot", "Screenshot", Icons.Rounded.CameraAlt) { activity.screenshot(viewRef[0]) },
+        QuickAction("bg", "Background Play", Icons.Rounded.Headphones, activity.backgroundPlay) {
+            activity.backgroundPlay = !activity.backgroundPlay
+            hud = Hud.Message(if (activity.backgroundPlay) "Sound keeps playing when you leave" else "Background play off")
+        },
+        QuickAction("rotate", "Screen Rotation", Icons.Rounded.ScreenRotation) { activity.toggleRotation() },
+        QuickAction("loop", "Loop", if (ui.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, ui.repeat != Player.REPEAT_MODE_OFF) {
+            player.repeatMode = when (player.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
+                Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
+                else -> Player.REPEAT_MODE_OFF
+            }
+            hud = Hud.Message(when (player.repeatMode) { Player.REPEAT_MODE_ONE -> "Loop this video"; Player.REPEAT_MODE_ALL -> "Loop all"; else -> "Loop off" })
+        },
+        QuickAction("mirror", "Mirror Mode", Icons.Rounded.Flip, mirror) { mirror = !mirror },
+        QuickAction("flip", "Vertical Flip", Icons.Rounded.Flip, flip) { flip = !flip },
+        QuickAction("pip", "Popup Window", Icons.Rounded.PictureInPictureAlt) { activity.enterPip() },
+        QuickAction("bookmark", "Bookmark", Icons.Rounded.Bookmark) { open("bookmarks") },
+    )
+    val tools = listOf(
+        QuickAction("delete", "Delete", Icons.Rounded.Delete) { panel = null; activity.deleteCurrent() },
+        QuickAction("rename", "Rename", Icons.Rounded.DriveFileRenameOutline) { panel = "rename" },
+        QuickAction("lock", "Lock", Icons.Rounded.Lock) { panel = null; locked = true; controls = false; hud = Hud.Message("Locked") },
+        QuickAction("info", "Information", Icons.Rounded.Info) { panel = "info" },
+        QuickAction("share", "Share", Icons.Rounded.Share) { panel = null; activity.shareCurrent() },
+    )
+    val quick = listOf(
+        QuickAction("pip", "Popup Window", Icons.Rounded.PictureInPictureAlt) { panel = null; activity.enterPip() },
+        QuickAction("aspect", "Aspect Ratio", Icons.Rounded.AspectRatio) { panel = null; cycleAspect() },
+        QuickAction("bookmark", "Bookmark", Icons.Rounded.Bookmark) { panel = "bookmarks" },
+        QuickAction("queue", "Up Next", Icons.Rounded.PlaylistPlay) { panel = "queue" },
+        QuickAction("info", "Information", Icons.Rounded.Info) { panel = "info" },
+        QuickAction("share", "Share", Icons.Rounded.Share) { panel = null; activity.shareCurrent() },
+        QuickAction("more", "More", Icons.Rounded.ChevronRight) { panel = "more" },
+    )
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The picture. Pinch-zoom and pan are applied to this layer only, so the controls stay put.
         AndroidView(
@@ -217,6 +346,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     this.player = PlayerHub.player
                     setKeepContentOnPlayerReset(true)
                     setShutterBackgroundColor(AColor.BLACK)
+                    viewRef[0] = this
                 }
             },
             update = { v ->
@@ -232,10 +362,15 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     setBottomPaddingFraction(subStyle.bottom)
                 }
             },
-            onRelease = { it.player = null },
+            onRelease = { it.player = null; viewRef[0] = null },
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = panX; translationY = panY },
+                .graphicsLayer {
+                    scaleX = zoom * (if (mirror) -1f else 1f)
+                    scaleY = zoom * (if (flip) -1f else 1f)
+                    translationX = panX
+                    translationY = panY
+                },
         )
 
         // Loaded subtitle files are drawn here, which is what makes delay and the same style for every file possible.
@@ -425,34 +560,46 @@ fun VideoPlayerScreen(activity: VideoActivity) {
 
         AnimatedVisibility(controls && !locked && !activity.pipActive, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
-                // top bar
-                Row(
+                // top: title and the big buttons, then a row of round shortcuts
+                Column(
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)))
+                        .padding(top = 4.dp, bottom = 14.dp),
                 ) {
-                    IconButton(onClick = { activity.finish() }) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
-                    Column(Modifier.weight(1f)) {
-                        Text(ui.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (player.mediaItemCount > 1) {
-                            Text("${player.currentMediaItemIndex + 1} of ${player.mediaItemCount}", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { activity.finish() }) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
+                        Text(
+                            ui.title, color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                        )
+                        IconButton(onClick = { open("audio") }) { Icon(Icons.Rounded.MusicNote, "Audio track", tint = Color.White) }
+                        IconButton(onClick = { open("subs") }) {
+                            Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = if (activity.activeExternal >= 0) MaterialTheme.colorScheme.primary else Color.White)
+                        }
+                        Text(
+                            when (decoder) { 0 -> "HW"; 1 -> "HW+"; else -> "SW" },
+                            color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open("decoder") }.padding(horizontal = 10.dp, vertical = 10.dp),
+                        )
+                        IconButton(onClick = { open("more") }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
+                    }
+                    if (shortcuts) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) {
+                            items(actions.filter { it.key in enabledKeys || it.key == "customise" }, key = { it.key }) { a ->
+                                CircleAction(a, Modifier.width(74.dp))
+                            }
+                            item { CircleAction(QuickAction("more", "More", Icons.Rounded.ChevronRight) { open("quick") }, Modifier.width(74.dp)) }
                         }
                     }
-                    if (!compact) {
-                        Text(
-                            listOf(clock, if (battery >= 0) "$battery%" else "").filter { it.isNotBlank() }.joinToString("  ·  "),
-                            color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp),
-                        )
-                    }
-                    IconButton(onClick = { sheet = "tracks" }) { Icon(Icons.Rounded.Audiotrack, "Audio and subtitles", tint = Color.White) }
-                    IconButton(onClick = { sheet = "tracks" }) { Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = if (activity.activeExternal >= 0) MaterialTheme.colorScheme.primary else Color.White) }
-                    IconButton(onClick = { sheet = "more" }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
                 }
 
-                // bottom: seek bar, then the buttons
+                // bottom: seek bar, then lock, transport and the two small buttons
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -463,7 +610,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     val dur = duration.coerceAtLeast(1L)
                     val shown = scrub ?: (position.toFloat() / dur).coerceIn(0f, 1f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 12.sp)
+                        Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 14.sp)
                         Slider(
                             value = shown,
                             onValueChange = { scrub = it },
@@ -480,102 +627,77 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                         )
                         Text(
                             if (showRemaining) "-" + fmtTime((duration - position).coerceAtLeast(0L)) else fmtTime(duration),
-                            color = Color.White, fontSize = 12.sp,
+                            color = Color.White, fontSize = 14.sp,
                             modifier = Modifier.clickable { showRemaining = !showRemaining },
                         )
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { locked = true; controls = false; hud = Hud.Message("Locked") }) { Icon(Icons.Rounded.LockOpen, "Lock", tint = Color.White) }
-                        if (!compact) {
-                            Row(
-                                Modifier.clip(RoundedCornerShape(20.dp)).clickable { sheet = "speed" }.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                    Box(Modifier.fillMaxWidth()) {
+                        IconButton(onClick = { locked = true; controls = false; hud = Hud.Message("Locked") }, modifier = Modifier.align(Alignment.CenterStart)) {
+                            Icon(Icons.Rounded.LockOpen, "Lock", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { player.seekToPreviousMediaItem() }, enabled = player.hasPreviousMediaItem()) {
+                                Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(38.dp))
+                            }
+                            Box(
+                                Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (player.isPlaying) player.pause() else {
+                                            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
+                                            player.play()
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.Speed, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(speedLabel(ui.speed), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Icon(
+                                    if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pause" else "Play",
+                                    tint = Color.White, modifier = Modifier.size(58.dp),
+                                )
+                            }
+                            IconButton(onClick = { player.seekToNextMediaItem() }, enabled = player.hasNextMediaItem()) {
+                                Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(38.dp))
                             }
                         }
-                        IconButton(onClick = { player.seekToPreviousMediaItem() }, enabled = player.hasPreviousMediaItem()) {
-                            Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(30.dp))
+                        Row(Modifier.align(Alignment.CenterEnd)) {
+                            IconButton(onClick = { cycleAspect() }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                            IconButton(onClick = { open("queue") }) { Icon(Icons.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(30.dp)) }
                         }
-                        if (!compact) {
-                            IconButton(onClick = { player.seekTo((player.currentPosition - seekStep).coerceAtLeast(0L)) }) {
-                                Icon(Icons.Rounded.Replay10, "Back", tint = Color.White, modifier = Modifier.size(30.dp))
-                            }
-                        }
-                        Box(
-                            Modifier
-                                .size(60.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .clickable {
-                                    if (player.isPlaying) player.pause() else {
-                                        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0L)
-                                        player.play()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(36.dp))
-                        }
-                        if (!compact) {
-                            IconButton(onClick = { player.seekTo(player.currentPosition + seekStep) }) {
-                                Icon(Icons.Rounded.Forward10, "Forward", tint = Color.White, modifier = Modifier.size(30.dp))
-                            }
-                        }
-                        IconButton(onClick = { player.seekToNextMediaItem() }, enabled = player.hasNextMediaItem()) {
-                            Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(30.dp))
-                        }
-                        IconButton(onClick = {
-                            zoom = 1f; panX = 0f; panY = 0f
-                            resize = when (resize) {
-                                AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                            hud = Hud.Message(
-                                when (resize) {
-                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Crop to fill"
-                                    AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch"
-                                    else -> "Fit to screen"
-                                }
-                            )
-                        }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White) }
                     }
                 }
             }
         }
-    }
 
-    // sheets
-    when (sheet) {
-        "tracks" -> TracksSheet(activity, subStyle, onClose = { sheet = null }, onStyle = { sheet = "style" })
-        "style" -> SubtitleStyleSheet(subStyle, onClose = { sheet = null })
-        "speed" -> SpeedSheet(ui.speed, onClose = { sheet = null })
-        "queue" -> VideoQueueSheet(onClose = { sheet = null })
-        "info" -> VideoInfoDialog(activity, duration, onClose = { sheet = null })
-        "sleep" -> VideoSleepDialog(onClose = { sheet = null })
-        "more" -> MoreSheet(
-            activity = activity,
-            speed = ui.speed,
-            abA = abA, abB = abB,
-            night = night,
-            onClose = { sheet = null },
-            onOpen = { sheet = it },
-            onAb = {
-                when {
-                    abA == null -> { abA = player.currentPosition; hud = Hud.Message("A set at ${fmtTime(abA!!)}") }
-                    abB == null -> {
-                        val t = player.currentPosition
-                        if (t > abA!! + 500) { abB = t; hud = Hud.Message("Repeating A–B") } else hud = Hud.Message("B must be after A")
-                    }
-                    else -> { abA = null; abB = null; hud = Hud.Message("A–B repeat off") }
-                }
-                sheet = null
-            },
-            onNight = { night = !night },
-        )
+        // Panels slide over the picture; dialogs sit on top of that.
+        when (panel) {
+            "audio" -> AudioPanel(activity) { panel = null }
+            "subs" -> SubtitlePanel(activity, onClose = { panel = null }, onStyle = { panel = "style" })
+            "style" -> SubtitleStylePanel(subStyle, onBack = { panel = "subs" })
+            "speed" -> SpeedPanel(ui.speed) { panel = null }
+            "queue" -> QueuePanel { panel = null }
+            "eq" -> EqualizerPanel { panel = null }
+            "fx" -> AudioEffectPanel { panel = null }
+            "bookmarks" -> BookmarksPanel(activity, position, onSeek = { player.seekTo(it) }, onClose = { panel = null })
+            "quick" -> QuickPanel(quick, shortcuts, onShortcuts = { shortcuts = it; PlayerHub.store.putBool("vp_shortcuts", it) }) { panel = null }
+            "customise" -> CustomisePanel(
+                actions, enabledKeys,
+                onToggle = { k ->
+                    enabledKeys = if (k in enabledKeys) enabledKeys - k else enabledKeys + k
+                    PlayerHub.store.putString("vp_actions", enabledKeys.joinToString(","))
+                },
+                onClose = { panel = null },
+            )
+            "more" -> MorePanel(tools) { panel = null }
+            "info" -> VideoInfoDialog(activity, duration) { panel = null }
+            "sleep" -> VideoSleepDialog { panel = null }
+            "decoder" -> DecoderDialog(onClose = { panel = null }, onChanged = { decoder = it })
+            "rename" -> RenameDialog(
+                current = ui.title,
+                onDone = { name -> panel = null; activity.renameCurrent(name) },
+                onClose = { panel = null },
+            )
+        }
     }
 }
 

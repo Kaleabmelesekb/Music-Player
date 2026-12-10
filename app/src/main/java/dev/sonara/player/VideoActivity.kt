@@ -7,16 +7,23 @@ import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.SurfaceView
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Rational
@@ -24,6 +31,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,6 +51,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import dev.sonara.player.data.Cue
 import dev.sonara.player.data.Subtitles
 import dev.sonara.player.data.Video
@@ -195,6 +204,9 @@ class VideoActivity : ComponentActivity() {
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             errorText = null
+            if (player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build()
+            }
             val id = mediaItem?.mediaId?.let { PlayerHub.videoIdOf(it) } ?: return
             val saved = PlayerHub.store.videoPosition(id)
             if (saved > 5_000L && player.currentPosition < 2_000L) player.seekTo(saved)
@@ -431,6 +443,133 @@ class VideoActivity : ComponentActivity() {
         // The player's own subtitles step aside while a file is showing.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, index >= 0).build()
+    }
+
+
+    // -- screenshot, delete, rename --------------------------------------------------------------------------
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    /** Saves the frame on screen to Pictures/Sonara. */
+    fun screenshot(view: PlayerView?) {
+        val sv = view?.videoSurfaceView as? SurfaceView
+        if (sv == null || sv.width <= 0 || sv.height <= 0) {
+            toast("Nothing to capture yet")
+            return
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            toast("Screenshots need Android 10 or newer")
+            return
+        }
+        val bmp = Bitmap.createBitmap(sv.width, sv.height, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(sv, bmp, { result ->
+                if (result == PixelCopy.SUCCESS) saveScreenshot(bmp) else toast("Could not capture this frame")
+            }, Handler(Looper.getMainLooper()))
+        } catch (_: Throwable) {
+            toast("Could not capture this frame")
+        }
+    }
+
+    private fun saveScreenshot(bmp: Bitmap) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "Sonara_${System.currentTimeMillis()}.jpg")
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Sonara")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext false
+                    contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    true
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+            toast(if (ok) "Saved to Pictures/Sonara" else "Could not save the screenshot")
+        }
+    }
+
+    private fun libraryUri(): Uri? {
+        val id = currentVideoId() ?: return null
+        if (id >= (1L shl 50)) {
+            toast("Only videos from your library can be changed")
+            return null
+        }
+        return ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+    }
+
+    private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode == RESULT_OK) afterRemoved()
+    }
+
+    private fun afterRemoved() {
+        player.removeMediaItem(player.currentMediaItemIndex)
+        if (player.mediaItemCount == 0) finish()
+    }
+
+    fun deleteCurrent() {
+        val uri = libraryUri() ?: return
+        if (Build.VERSION.SDK_INT >= 30) {
+            val pi = MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+            deleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else {
+            try {
+                if (contentResolver.delete(uri, null, null) > 0) afterRemoved() else toast("Could not delete this video")
+            } catch (_: Throwable) {
+                toast("Could not delete this video")
+            }
+        }
+    }
+
+    private var pendingName: String? = null
+
+    private val renameLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode == RESULT_OK) pendingName?.let { applyRename(it) }
+        pendingName = null
+    }
+
+    fun renameCurrent(name: String) {
+        val uri = libraryUri() ?: return
+        pendingName = name
+        if (Build.VERSION.SDK_INT >= 30) {
+            val pi = MediaStore.createWriteRequest(contentResolver, listOf(uri))
+            renameLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else {
+            applyRename(name)
+            pendingName = null
+        }
+    }
+
+    private fun applyRename(name: String) {
+        val uri = libraryUri() ?: return
+        val current = queryName(uri)
+        val ext = current.substringAfterLast('.', "")
+        val fileName = if (name.contains('.') || ext.isEmpty()) name else "$name.$ext"
+        try {
+            val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, fileName) }
+            if (contentResolver.update(uri, values, null, null) <= 0) {
+                toast("Could not rename this video")
+                return
+            }
+        } catch (_: Throwable) {
+            toast("Could not rename this video")
+            return
+        }
+        // Show the new name without losing the place.
+        val item = player.currentMediaItem ?: return
+        val index = player.currentMediaItemIndex
+        val pos = player.currentPosition
+        val playing = player.isPlaying
+        player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle(name.substringBeforeLast('.')).build()).build())
+        player.seekTo(index, pos)
+        if (playing) player.play()
+        toast("Renamed")
     }
 
     // -- sharing ---------------------------------------------------------------------------------------------
