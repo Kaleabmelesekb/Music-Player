@@ -14,6 +14,8 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -124,6 +126,10 @@ object PlayerHub {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             countedFor = -1L
+            if (softwareFallback) {
+                softwareFallback = false
+                applyRendererMode()
+            }
             mediaItem?.mediaId?.toLongOrNull()?.takeIf { it >= 0 }?.let { remember(it) }
             resumeLongTrack(mediaItem)
             if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -142,7 +148,23 @@ object PlayerHub {
             refresh()
         }
 
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            applyRendererMode()
+        }
+
         override fun onPlayerError(error: PlaybackException) {
+            // The phone's decoder said yes and then could not do it (10-bit HEVC on some chips): retry in software.
+            val decoderTrouble = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+                error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+            if (decoderTrouble && decoderMode != 0 && !softwareFallback && _ui.value.isVideo) {
+                softwareFallback = true
+                applyRendererMode()
+                player.prepare()
+                player.play()
+                return
+            }
             // A file that vanished or cannot be decoded: move on rather than stall.
             if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
@@ -178,8 +200,41 @@ object PlayerHub {
 
     fun setDecoderMode(mode: Int) {
         decoderMode = mode.coerceIn(0, 2)
+        softwareFallback = false
         store.putInt("decoder", decoderMode)
+        applyRendererMode()
         rebuildCodecs()
+    }
+
+    /** Set after the phone's decoder failed on a video, so the software one takes over until the next video. */
+    @Volatile
+    private var softwareFallback = false
+
+    /** Video formats the bundled FFmpeg decoder can play. */
+    private val ffmpegVideo = setOf(
+        MimeTypes.VIDEO_H264, MimeTypes.VIDEO_H265, MimeTypes.VIDEO_VP8, MimeTypes.VIDEO_VP9, MimeTypes.VIDEO_AV1,
+    )
+
+    /**
+     * Decides which video decoder family plays. The phone's decoder and the FFmpeg one are both in the player, and
+     * switching one off steers the video to the other: hardware only leaves just the phone's; hardware with backup
+     * leaves both (the phone's first); software first leaves only FFmpeg for the formats it knows.
+     */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun applyRendererMode() {
+        val selector = player.trackSelector as? DefaultTrackSelector ?: return
+        val knownBySoftware = player.currentTracks.groups.any { g ->
+            g.type == C.TRACK_TYPE_VIDEO && (0 until g.length).any { g.getTrackFormat(it).sampleMimeType in ffmpegVideo }
+        }
+        val softOnly = knownBySoftware && (decoderMode == 2 || softwareFallback)
+        val params = selector.buildUponParameters()
+        for (i in 0 until player.rendererCount) {
+            if (player.getRendererType(i) != C.TRACK_TYPE_VIDEO) continue
+            val name = player.getRenderer(i).javaClass.simpleName
+            val ffmpeg = name.contains("ffmpeg", ignoreCase = true)
+            params.setRendererDisabled(i, if (ffmpeg) decoderMode == 0 else softOnly)
+        }
+        selector.parameters = params.build()
     }
 
     fun setSoftwareAudio(on: Boolean) {
@@ -222,7 +277,7 @@ object PlayerHub {
         // cannot play (AC3, E-AC3, DTS, TrueHD, and so on), the most common reason a video plays without audio.
         decoderMode = store.getInt("decoder", 1)
         softwareAudio = store.getBool("sw_audio", false)
-        val renderers = DefaultRenderersFactory(appContext)
+        val renderers = NextRenderersFactory(appContext)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setMediaCodecSelector(codecSelector)
             .setEnableDecoderFallback(true)
@@ -245,6 +300,7 @@ object PlayerHub {
         player.addListener(listener)
         _stats.value = Stats(store.loadCounts(), store.loadRecents())
         effects.attach(player.audioSessionId)
+        applyRendererMode()
         refresh()
         scope.launch { ticker() }
         scope.launch { crossfadeLoop() }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -296,6 +297,21 @@ fun SubtitlePanel(activity: VideoActivity, onClose: () -> Unit, onStyle: () -> U
         activity.externalSubs.forEachIndexed { i, s ->
             RadioRow(s.name, activity.activeExternal == i) { activity.selectExternal(i) }
         }
+        // Tracks inside the video can only be shifted once they are read out of the file.
+        var pickedNth = -1
+        var pickedLabel = ""
+        var k = 0
+        groups.forEach { g ->
+            for (i in 0 until g.length) {
+                if (g.isTrackSelected(i) && !off && !usingExternal) {
+                    pickedNth = k
+                    val f = g.getTrackFormat(i)
+                    pickedLabel = f.label ?: languageName(f.language) ?: "Subtitle #${k + 1}"
+                }
+                k++
+            }
+        }
+        if (pickedNth >= 0) LinkRow("Adjust timing of this track", Icons.Rounded.Tune) { activity.unlockEmbedded(pickedNth, pickedLabel) }
         Spacer(Modifier.height(6.dp))
         LinkRow("Open", Icons.Rounded.FolderOpen) { onClose(); activity.pickSubtitle() }
         LinkRow("Customization", Icons.Rounded.TextFields, onStyle)
@@ -316,7 +332,7 @@ fun SubtitlePanel(activity: VideoActivity, onClose: () -> Unit, onStyle: () -> U
             Pill("Reset") { activity.subtitleDelayMs = 0L }
             Text("A positive delay shows the text later.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         } else {
-            Text("Delay works for subtitle files you open. Tracks inside the video can't be shifted.", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
+            Text("Pick \"Adjust timing of this track\" above to shift a subtitle that is inside the video.", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
         }
     }
 }

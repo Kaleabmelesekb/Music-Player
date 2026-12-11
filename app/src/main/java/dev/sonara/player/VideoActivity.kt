@@ -437,6 +437,23 @@ class VideoActivity : ComponentActivity() {
         return name
     }
 
+    /** Copies a subtitle track out of the video file so its timing can be shifted. [nth] counts the video's own subtitle tracks. */
+    fun unlockEmbedded(nth: Int, label: String) {
+        val uri = player.currentMediaItem?.localConfiguration?.uri ?: return
+        toast("Reading subtitles…")
+        lifecycleScope.launch {
+            val cues = withContext(Dispatchers.IO) { dev.sonara.player.data.EmbeddedSubs.extract(applicationContext, uri, nth) }
+            if (cues.isEmpty()) {
+                toast("Could not read that track. Bitmap subtitles can't be shifted.")
+                return@launch
+            }
+            val name = "$label (adjustable)"
+            externalSubs.removeAll { it.name == name }
+            externalSubs.add(ExternalSub(name, null, cues))
+            selectExternal(externalSubs.lastIndex)
+        }
+    }
+
     /** Show one of the loaded subtitle files, or -1 to go back to the video's own tracks. */
     fun selectExternal(index: Int) {
         activeExternal = index
