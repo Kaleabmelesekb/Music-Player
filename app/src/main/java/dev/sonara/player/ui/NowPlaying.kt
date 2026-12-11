@@ -86,6 +86,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -160,7 +161,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val bassEnv = remember { Animatable(0f) }
     LaunchedEffect(bounceOn) {
         if (bounceOn) {
-            PlayerHub.visualizer.bass.collectLatest { bassEnv.animateTo(it, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) }
+            PlayerHub.visualizer.bass.collectLatest { bassEnv.animateTo(it, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)) }
         } else {
             bassEnv.animateTo(0f)
         }
@@ -200,7 +201,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         if (lyricsMode) {
                             LyricsPane(vm, ui.currentId, position)
                         } else {
-                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f)
+                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f) { vm.toggleFavorite(ui.currentId) }
                         }
                     }
                 }
@@ -325,7 +326,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 
 /** Big cover that breathes while playing; swipe it sideways to change song. */
 @Composable
-private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float) {
+private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float, onDoubleTap: () -> Unit) {
     val scale by animateFloatAsState(if (playing) 1f else 0.88f, spring(dampingRatio = 0.6f, stiffness = 200f), label = "scale")
     var drag by remember { mutableFloatStateOf(0f) }
     Box(
@@ -337,6 +338,7 @@ private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean
                 scaleX = s
                 scaleY = s
             }
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDoubleTap() }) }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },

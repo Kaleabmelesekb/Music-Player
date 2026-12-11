@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
@@ -282,6 +283,10 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 Text("${selection.ids.size} selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selection.ids.clear(); selection.ids.addAll(flat.map { it.id }) }) { Icon(Icons.Rounded.SelectAll, "Select all") }
                 if (chosen.size == 1) IconButton(onClick = { actions.rename(chosen[0]) }) { Icon(Icons.Rounded.Edit, "Rename") }
+                IconButton(onClick = {
+                    vm.setWatched(chosen.map { it.id }, !chosen.all { it.id in watched })
+                    selection.clear()
+                }) { Icon(Icons.Rounded.DoneAll, "Mark watched or unwatched") }
                 IconButton(onClick = { actions.share(chosen) }) { Icon(Icons.Rounded.Share, "Share") }
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }
@@ -417,6 +422,10 @@ fun VideoFolderScreen(vm: MusicViewModel, path: String, modifier: Modifier = Mod
                 Text("${selection.ids.size} selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { selection.ids.clear(); selection.ids.addAll(folder.videos.map { it.id }) }) { Icon(Icons.Rounded.SelectAll, "Select all") }
                 if (chosen.size == 1) IconButton(onClick = { actions.rename(chosen[0]) }) { Icon(Icons.Rounded.Edit, "Rename") }
+                IconButton(onClick = {
+                    vm.setWatched(chosen.map { it.id }, !chosen.all { it.id in watched })
+                    selection.clear()
+                }) { Icon(Icons.Rounded.DoneAll, "Mark watched or unwatched") }
                 IconButton(onClick = { actions.share(chosen) }) { Icon(Icons.Rounded.Share, "Share") }
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }

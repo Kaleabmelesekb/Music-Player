@@ -16,7 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FiberNew
+import androidx.compose.material.icons.rounded.HourglassBottom as Hourglass
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Shuffle
@@ -48,6 +52,10 @@ fun MixScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val playedCount = remember(stats.counts, songs) { vm.smartSongs(SmartKind.MostPlayed).size }
     val recentCount = remember(stats.recents, songs) { vm.smartSongs(SmartKind.RecentlyPlayed).size }
 
+    val neverPlayed = remember(songs, stats.counts) { songs.filter { (stats.counts[it.id] ?: 0) == 0 } }
+    val quick = remember(songs) { songs.filter { it.durationMs in 1..179_999 } }
+    val long = remember(songs) { songs.filter { it.durationMs >= 360_000 } }
+
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -60,6 +68,23 @@ fun MixScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MixTile("Most played", "$playedCount songs", Icons.Rounded.TrendingUp, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.MostPlayed)) }
             MixTile("Recently played", "$recentCount songs", Icons.Rounded.History, false, Modifier.weight(1f)) { vm.go(Route.Smart(SmartKind.RecentlyPlayed)) }
+        }
+        Text("Made for you", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MixTile("Surprise me", "30 random songs", Icons.Rounded.Casino, false, Modifier.weight(1f)) {
+                if (songs.isNotEmpty()) vm.play(songs.shuffled().take(30), 0, "Surprise me")
+            }
+            MixTile("Never played", "${neverPlayed.size} songs", Icons.Rounded.FiberNew, false, Modifier.weight(1f)) {
+                if (neverPlayed.isNotEmpty()) vm.play(neverPlayed.shuffled(), 0, "Never played")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MixTile("Quick hits", "${quick.size} under 3 min", Icons.Rounded.Bolt, false, Modifier.weight(1f)) {
+                if (quick.isNotEmpty()) vm.play(quick.shuffled(), 0, "Quick hits")
+            }
+            MixTile("Long listens", "${long.size} over 6 min", Icons.Rounded.Hourglass, false, Modifier.weight(1f)) {
+                if (long.isNotEmpty()) vm.play(long.shuffled(), 0, "Long listens")
+            }
         }
         Spacer(Modifier.height(16.dp))
     }

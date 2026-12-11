@@ -9,6 +9,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -244,8 +246,20 @@ private fun MiniPlayer(vm: MusicViewModel) {
         shadowElevation = 10.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        var swipe by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         Row(
             Modifier
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { swipe = 0f },
+                        onHorizontalDrag = { _, d -> swipe += d },
+                        onDragEnd = {
+                            if (swipe < -90f) PlayerHub.next() else if (swipe > 90f) PlayerHub.previous()
+                            swipe = 0f
+                        },
+                        onDragCancel = { swipe = 0f },
+                    )
+                }
                 .clickable { if (ui.isVideo) VideoActivity.resume(ctx) else vm.nowPlayingOpen = true }
                 .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -164,4 +164,9 @@ class Store(context: Context) {
         val n = watchedVideos() + id
         putLongList("watched", n.toList())
     }
+
+    fun setWatched(ids: Collection<Long>, watched: Boolean) {
+        val n = if (watched) watchedVideos() + ids else watchedVideos() - ids.toSet()
+        putLongList("watched", n.toList())
+    }
 }

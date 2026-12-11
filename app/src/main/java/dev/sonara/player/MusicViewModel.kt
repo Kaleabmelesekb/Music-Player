@@ -110,6 +110,11 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         _watched.value = store.watchedVideos()
     }
 
+    fun setWatched(ids: Collection<Long>, watched: Boolean) {
+        store.setWatched(ids, watched)
+        _watched.value = store.watchedVideos()
+    }
+
     fun refreshVideos() {
         if (!hasVideoPermission || videosLoading) return
         videosLoading = true

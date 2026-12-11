@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
@@ -192,7 +193,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     var decoder by remember { mutableIntStateOf(PlayerHub.decoderMode) }
     var shortcuts by remember { mutableStateOf(PlayerHub.store.getBool("vp_shortcuts", true)) }
     val viewRef = remember { arrayOfNulls<PlayerView>(1) }
-    val allKeys = remember { listOf("night", "customise", "shuffle", "mute", "sleep", "ab", "effect", "eq", "speed", "shot", "bg", "rotate", "loop", "mirror", "flip", "pip", "bookmark") }
+    val allKeys = remember { listOf("night", "customise", "shuffle", "mute", "sleep", "ab", "effect", "eq", "speed", "shot", "bg", "rotate", "loop", "mirror", "flip", "pip", "bookmark", "skip", "jump") }
     var enabledKeys by remember {
         mutableStateOf(PlayerHub.store.getString("vp_actions", "").split(',').filter { it.isNotBlank() }.toSet().ifEmpty { allKeys.toSet() })
     }
@@ -324,6 +325,11 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         QuickAction("flip", "Vertical Flip", Icons.Rounded.Flip, flip) { flip = !flip },
         QuickAction("pip", "Popup Window", Icons.Rounded.PictureInPictureAlt) { activity.enterPip() },
         QuickAction("bookmark", "Bookmark", Icons.Rounded.Bookmark) { open("bookmarks") },
+        QuickAction("skip", "Skip 85 s", Icons.Rounded.FastForward) {
+            player.seekTo((player.currentPosition + 85_000L).coerceAtMost(if (duration > 0) duration else Long.MAX_VALUE))
+            hud = Hud.Message("+85 s")
+        },
+        QuickAction("jump", "Jump to time", Icons.Rounded.Schedule) { open("jump") },
     )
     val tools = listOf(
         QuickAction("delete", "Delete", Icons.Rounded.Delete) { panel = null; activity.deleteCurrent() },
@@ -692,6 +698,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             "more" -> MorePanel(tools) { panel = null }
             "info" -> VideoInfoDialog(activity, duration) { panel = null }
             "sleep" -> VideoSleepDialog { panel = null }
+            "jump" -> JumpDialog(duration, onJump = { panel = null; player.seekTo(it) }, onClose = { panel = null })
             "decoder" -> DecoderDialog(onClose = { panel = null }, onChanged = { decoder = it })
             "rename" -> RenameDialog(
                 current = ui.title,

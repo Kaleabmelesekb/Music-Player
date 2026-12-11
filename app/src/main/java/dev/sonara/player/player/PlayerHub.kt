@@ -189,7 +189,12 @@ object PlayerHub {
     }
 
     /** The player only asks for a decoder when a stream starts, so a quick off and on makes it ask again. */
+    private var rebuilding = false
+
     private fun rebuildCodecs() {
+        // A second change while one is running needs nothing: the decoder reads the latest mode when it is created.
+        if (rebuilding) return
+        rebuilding = true
         val before = player.trackSelectionParameters
         val videoWasOff = before.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO)
         val audioWasOff = before.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)
@@ -201,6 +206,7 @@ object PlayerHub {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, videoWasOff)
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, audioWasOff).build()
+            rebuilding = false
         }
     }
 
@@ -329,6 +335,7 @@ object PlayerHub {
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .build()
         player.volume = 1f
     }
@@ -344,6 +351,7 @@ object PlayerHub {
             .clearOverrides()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .build()
         player.volume = 1f
         player.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)

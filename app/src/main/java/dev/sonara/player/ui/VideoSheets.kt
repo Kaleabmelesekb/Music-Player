@@ -634,3 +634,34 @@ fun VideoSleepDialog(onClose: () -> Unit) {
         dismissButton = { if (active) TextButton(onClick = { PlayerHub.cancelSleep(); onClose() }) { Text("Turn off") } },
     )
 }
+
+/** Type a time like 1:23:45 or 12:30 (or just seconds) to jump straight there. */
+@Composable
+fun JumpDialog(durationMs: Long, onJump: (Long) -> Unit, onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val target = remember(text) {
+        val parts = text.trim().split(':')
+        val nums = parts.map { it.toLongOrNull() }
+        if (text.isBlank() || parts.size > 3 || nums.any { it == null || it < 0 }) null
+        else nums.filterNotNull().fold(0L) { acc, n -> acc * 60 + n } * 1000L
+    }
+    val valid = target != null && (durationMs <= 0 || target <= durationMs)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Jump to time") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it }, singleLine = true,
+                    label = { Text("e.g. 1:23:45 or 12:30") }, modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Length ${fmtTime(durationMs)}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { target?.let(onJump) }, enabled = valid) { Text("Go") } },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } },
+    )
+}

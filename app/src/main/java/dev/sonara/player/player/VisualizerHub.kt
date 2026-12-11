@@ -36,7 +36,7 @@ class VisualizerHub {
         return try {
             val v = Visualizer(session)
             val range = Visualizer.getCaptureSizeRange()
-            captureSize = minOf(1024, range[1]).coerceAtLeast(range[0])
+            captureSize = minOf(512, range[1]).coerceAtLeast(range[0])
             v.setCaptureSize(captureSize)
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
@@ -64,10 +64,10 @@ class VisualizerHub {
         var bassPeak = 0f
         for (k in k0..k1) bassPeak = max(bassPeak, hypot(fft[2 * k].toFloat(), fft[2 * k + 1].toFloat()))
         val level = (ln(1f + bassPeak) / ln(1f + 181f)).coerceIn(0f, 1f)
-        bassAvg = bassAvg * 0.94f + level * 0.06f
-        val punch = ((level - bassAvg) * 4f).coerceIn(0f, 1f)
-        val target = (level * 0.35f + punch * 0.9f).coerceIn(0f, 1f)
-        bassEnv = if (target > bassEnv) bassEnv + (target - bassEnv) * 0.7f else bassEnv * 0.8f
+        bassAvg = bassAvg * 0.9f + level * 0.1f
+        val punch = ((level - bassAvg) * 6f).coerceIn(0f, 1f)
+        val target = (level * 0.3f + punch * 1.1f).coerceIn(0f, 1f)
+        bassEnv = if (target > bassEnv) target else bassEnv * 0.7f
         _bass.value = bassEnv
         val usable = pairs / 2 // the low half carries the music
         val out = FloatArray(BARS)
