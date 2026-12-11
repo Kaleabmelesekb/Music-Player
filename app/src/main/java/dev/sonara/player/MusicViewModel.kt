@@ -35,6 +35,7 @@ sealed interface Route {
     data class Smart(val kind: SmartKind) : Route
     data class VideoFolderPage(val path: String) : Route
     data object Equalizer : Route
+    data object Network : Route
     data object Search : Route
     data object Settings : Route
 }

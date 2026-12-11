@@ -38,7 +38,7 @@ android {
         compose = true
     }
     packaging {
-        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/INDEX.LIST", "META-INF/versions/**")
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -73,6 +73,12 @@ dependencies {
     // VP8, VP9, AV1) for files the phone's own decoder cannot handle.
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
     implementation("androidx.palette:palette-ktx:1.0.0")
+
+    // Network sources: Windows shares, FTP, SFTP, WebDAV and media servers.
+    implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("com.github.mwiede:jsch:0.2.21")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
     // The Android SDK ships only stubs for org.json, so unit tests bring the real one.

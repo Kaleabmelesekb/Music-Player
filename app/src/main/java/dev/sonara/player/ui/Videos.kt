@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -308,6 +309,11 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                             )
                         }
                         HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Network") },
+                            leadingIcon = { Icon(Icons.Rounded.Dns, null) },
+                            onClick = { sortMenu = false; vm.go(Route.Network) },
+                        )
                         DropdownMenuItem(
                             text = { Text("Play a link") },
                             leadingIcon = { Icon(Icons.Rounded.Link, null) },

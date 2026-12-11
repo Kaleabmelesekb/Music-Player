@@ -116,6 +116,7 @@ fun RouteScreen(vm: MusicViewModel, route: Route, modifier: Modifier = Modifier)
         }
         is Route.VideoFolderPage -> VideoFolderScreen(vm, route.path, modifier)
         Route.Equalizer -> EqualizerScreen(vm, modifier)
+        Route.Network -> NetworkScreen(vm, modifier)
         Route.Search -> SearchScreen(vm, modifier)
         Route.Settings -> SettingsScreen(vm, modifier)
     }

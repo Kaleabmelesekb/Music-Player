@@ -282,6 +282,7 @@ object PlayerHub {
             .setMediaCodecSelector(codecSelector)
             .setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(appContext, renderers)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(NetDataSourceFactory(appContext)))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
