@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -157,16 +159,18 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     LaunchedEffect(spectrumOn || bounceOn, ui.audioSession) {
         if ((spectrumOn || bounceOn) && ui.audioSession > 0) PlayerHub.visualizer.start(ui.audioSession) else PlayerHub.visualizer.stop()
     }
-    // The cover follows the kick: each reading is chased by a spring, so it swells and settles smoothly.
+    // The cover pops on each kick: a quick swell, then a smooth fall back. Nothing moves between hits.
     val bassEnv = remember { Animatable(0f) }
     LaunchedEffect(bounceOn) {
         if (bounceOn) {
-            PlayerHub.visualizer.bass.collectLatest { bassEnv.animateTo(it, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)) }
+            PlayerHub.visualizer.kicks.collectLatest { strength ->
+                bassEnv.animateTo(strength, tween(55, easing = LinearOutSlowInEasing))
+                bassEnv.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+            }
         } else {
             bassEnv.animateTo(0f)
         }
     }
-    DisposableEffect(Unit) { onDispose { PlayerHub.visualizer.stop() } }
 
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
         Box(
@@ -334,7 +338,7 @@ private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean
             .fillMaxWidth()
             .aspectRatio(1f)
             .graphicsLayer {
-                val s = scale * (1f + bass.value * amount * 0.14f)
+                val s = scale * (1f + bass.value * amount * 0.16f)
                 scaleX = s
                 scaleY = s
             }
