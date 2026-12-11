@@ -47,7 +47,7 @@ object NetConn {
         props["jcifs.smb.client.maxVersion"] = "SMB311"
         val base = BaseContext(PropertyConfiguration(props))
         if (src.user.isBlank()) {
-            base.withGuestCredentials()
+            base.withCredentials(NtlmPasswordAuthenticator("", "GUEST", ""))
         } else {
             val domain = src.user.substringBefore('\\', "")
             base.withCredentials(NtlmPasswordAuthenticator(domain, src.user.substringAfter('\\'), src.pass))
