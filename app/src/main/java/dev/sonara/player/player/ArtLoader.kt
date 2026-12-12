@@ -78,9 +78,27 @@ object ArtLoader {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
-    /** Two colours for a backdrop: a vibrant one and a darker companion. Null if the picture has none. */
+    /**
+     * Two colours for a backdrop. Covers usually sit on a flat background colour (mint, sand, grey), and that is the
+     * colour a person sees first, so the top and bottom bands of the picture are averaged before any "vibrant" accent
+     * (an orange swimsuit on a mint cover) is considered. Null if the picture has no usable colour.
+     */
     suspend fun colors(bitmap: Bitmap): Pair<Int, Int>? = withContext(Dispatchers.Default) {
         try {
+            val small = Bitmap.createScaledBitmap(bitmap.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true)
+            fun band(y0: Int, y1: Int): Int {
+                var r = 0L; var g = 0L; var b = 0L; var n = 0
+                for (y in y0 until y1) for (x in 0 until 24) {
+                    val c = small.getPixel(x, y)
+                    r += android.graphics.Color.red(c); g += android.graphics.Color.green(c); b += android.graphics.Color.blue(c); n++
+                }
+                return android.graphics.Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+            }
+            val top = band(0, 6)
+            val bottom = band(18, 24)
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(top, hsv)
+            if (hsv[1] >= 0.1f && hsv[2] >= 0.2f) return@withContext top to bottom
             val p = Palette.from(bitmap).maximumColorCount(16).generate()
             val main = p.getVibrantColor(p.getMutedColor(p.getDominantColor(0)))
             if (main == 0) return@withContext null

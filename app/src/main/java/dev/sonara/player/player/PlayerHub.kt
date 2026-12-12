@@ -17,6 +17,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import dev.sonara.player.data.Settings
 import dev.sonara.player.data.Song
@@ -125,10 +127,12 @@ object PlayerHub {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             countedFor = -1L
-            if (softwareFallback) {
+            if (softwareFallback || ffmpegOff) {
                 softwareFallback = false
+                ffmpegOff = false
                 applyRendererMode()
             }
+            watchedItem = null
             mediaItem?.mediaId?.toLongOrNull()?.takeIf { it >= 0 }?.let { remember(it) }
             resumeLongTrack(mediaItem)
             if (sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -148,7 +152,13 @@ object PlayerHub {
         }
 
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            checkSoftwareLoad(tracks)
             applyRendererMode()
+            watchSoftware()
+        }
+
+        override fun onRenderedFirstFrame() {
+            frameSeen = true
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -157,6 +167,16 @@ object PlayerHub {
                 error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
                 error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
                 error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+            // The bundled software decoder itself failed: hand the video back to the phone's decoder.
+            val pe = error as? ExoPlaybackException
+            val swFailed = pe != null && pe.type == ExoPlaybackException.TYPE_RENDERER && pe.rendererIndex in 0 until player.rendererCount &&
+                player.getRendererType(pe.rendererIndex) == C.TRACK_TYPE_VIDEO && player.getRenderer(pe.rendererIndex) !is MediaCodecVideoRenderer
+            if (swFailed && !ffmpegOff) {
+                giveUpSoftware("Software decoder could not play this video, using the phone's decoder.")
+                player.prepare()
+                player.play()
+                return
+            }
             if (decoderTrouble && decoderMode != 0 && !softwareFallback && _ui.value.isVideo) {
                 softwareFallback = true
                 applyRendererMode()
@@ -188,12 +208,75 @@ object PlayerHub {
         val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
         when {
             MimeTypes.isAudio(mime) -> if (softwareAudio) emptyList() else all
-            MimeTypes.isVideo(mime) -> when (decoderMode) {
-                0 -> all.filter { it.hardwareAccelerated }
-                2 -> all.sortedBy { if (it.hardwareAccelerated) 1 else 0 }
+            MimeTypes.isVideo(mime) -> when {
+                decoderMode == 0 -> all.filter { it.hardwareAccelerated }
+                // Software first: the phone's renderer says "not supported" for these formats, so the track selector
+                // gives them to the FFmpeg renderer from the very first frame, with no switching mid-playback.
+                softwareFirst() && mime in ffmpegVideo -> emptyList()
+                decoderMode == 2 && !ffmpegOff -> all.sortedBy { if (it.hardwareAccelerated) 1 else 0 }
                 else -> all
             }
             else -> all
+        }
+    }
+
+    /** True while the FFmpeg decoder is supposed to take the video formats it knows. */
+    private fun softwareFirst() = (decoderMode == 2 || softwareFallback) && !ffmpegOff
+
+    /** Set when the software decoder could not show this video (too heavy, failed, or no picture), until the next one. */
+    @Volatile
+    private var ffmpegOff = false
+
+    @Volatile
+    private var frameSeen = false
+    private var watchedItem: String? = null
+    private var watchJob: Job? = null
+
+    private fun notice(msg: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(appContext, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun giveUpSoftware(msg: String) {
+        ffmpegOff = true
+        notice(msg)
+        applyRendererMode()
+    }
+
+    /** Software decoding of very large pictures cannot keep up and starves the sound, so those stay on the phone's decoder. */
+    private fun checkSoftwareLoad(tracks: androidx.media3.common.Tracks) {
+        if (decoderMode != 2 || softwareFallback || ffmpegOff) return
+        val big = tracks.groups.any { g ->
+            g.type == C.TRACK_TYPE_VIDEO && g.isSelected && (0 until g.length).any {
+                val f = g.getTrackFormat(it)
+                g.isTrackSelected(it) && f.width.toLong() * f.height > 2560L * 1440L
+            }
+        }
+        if (big) {
+            giveUpSoftware("This video is too large for software decoding, using the phone's decoder.")
+            rebuildCodecs()
+        }
+    }
+
+    /** If the software decoder is chosen but nothing has been drawn after four seconds of playing, switch back. */
+    private fun watchSoftware() {
+        if (!softwareFirst() || !_ui.value.isVideo) return
+        val item = player.currentMediaItem?.mediaId ?: return
+        if (watchedItem == item && watchJob?.isActive == true) return
+        if (watchedItem != item) frameSeen = false
+        watchedItem = item
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            var played = 0
+            while (played < 40) {
+                delay(100)
+                if (frameSeen || !softwareFirst()) return@launch
+                if (player.currentMediaItem?.mediaId != item) return@launch
+                if (player.isPlaying) played++
+            }
+            giveUpSoftware("Software decoder showed no picture, using the phone's decoder.")
+            rebuildCodecs()
         }
     }
 
@@ -205,6 +288,9 @@ object PlayerHub {
     fun setDecoderMode(mode: Int) {
         decoderMode = mode.coerceIn(0, 2)
         softwareFallback = false
+        ffmpegOff = false
+        watchedItem = null
+        frameSeen = false
         store.putInt("decoder", decoderMode)
         applyRendererMode()
         rebuildCodecs()
@@ -227,16 +313,13 @@ object PlayerHub {
     @androidx.annotation.OptIn(UnstableApi::class)
     private fun applyRendererMode() {
         val selector = player.trackSelector as? DefaultTrackSelector ?: return
-        val knownBySoftware = player.currentTracks.groups.any { g ->
-            g.type == C.TRACK_TYPE_VIDEO && (0 until g.length).any { g.getTrackFormat(it).sampleMimeType in ffmpegVideo }
-        }
-        val softOnly = knownBySoftware && (decoderMode == 2 || softwareFallback)
+        // The phone's renderer is never switched off. Only the FFmpeg one is, in hardware-only mode or once it has
+        // failed; which of the two gets a format is decided by what the codec selector offers.
         val params = selector.buildUponParameters()
         for (i in 0 until player.rendererCount) {
             if (player.getRendererType(i) != C.TRACK_TYPE_VIDEO) continue
-            val name = player.getRenderer(i).javaClass.simpleName
-            val ffmpeg = name.contains("ffmpeg", ignoreCase = true)
-            params.setRendererDisabled(i, if (ffmpeg) decoderMode == 0 else softOnly)
+            if (player.getRenderer(i) is MediaCodecVideoRenderer) continue
+            params.setRendererDisabled(i, decoderMode == 0 || ffmpegOff)
         }
         selector.parameters = params.build()
     }
@@ -536,15 +619,15 @@ object PlayerHub {
     private var fadeJob: Job? = null
 
     fun toggle() {
-        val smooth = store.loadSettings().smoothPause
+        val smooth = store.loadSettings().smoothPause && !_ui.value.isVideo
         fadeJob?.cancel()
         if (player.isPlaying) {
             if (smooth) {
                 fadeJob = scope.launch {
                     val v0 = 1f
-                    for (i in 6 downTo 1) {
-                        player.volume = v0 * i / 6f
-                        delay(30)
+                    for (i in 12 downTo 1) {
+                        player.volume = v0 * i / 12f
+                        delay(15)
                     }
                     player.pause()
                     player.volume = v0
@@ -560,9 +643,10 @@ object PlayerHub {
             ensureService()
             if (smooth) {
                 fadeJob = scope.launch {
-                    for (i in 1..6) {
-                        player.volume = i / 6f
-                        delay(30)
+                    for (i in 1..12) {
+                        val x = i / 12f
+                        player.volume = x * x
+                        delay(15)
                     }
                     player.volume = 1f
                 }

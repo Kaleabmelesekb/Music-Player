@@ -108,6 +108,7 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
             SoftBackdrop(palette, androidx.compose.ui.graphics.Color(settings.accent), darkTheme, settings.themeMode == 3, Modifier.fillMaxSize())
         }
         Scaffold(
+            contentColor = MaterialTheme.colorScheme.onBackground,
             containerColor = if (settings.albumColors) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
             bottomBar = { BottomArea(vm) },
         ) { pad ->

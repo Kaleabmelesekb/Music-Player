@@ -97,12 +97,12 @@ fun ThinSeekBar(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val knob = 7.dp.toPx()
+            val knob = 6.dp.toPx()
             val usable = size.width - knob * 2
             val x = knob + usable * fraction.coerceIn(0f, 1f)
             val cy = size.height / 2f
-            drawLine(trackColor, Offset(knob, cy), Offset(size.width - knob, cy), strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(color, Offset(knob, cy), Offset(x, cy), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(trackColor, Offset(knob, cy), Offset(size.width - knob, cy), strokeWidth = 1.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(color, Offset(knob, cy), Offset(x, cy), strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
             drawCircle(color, knob, Offset(x, cy))
         }
     }

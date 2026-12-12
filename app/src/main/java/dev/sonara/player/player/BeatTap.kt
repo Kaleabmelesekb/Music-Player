@@ -6,6 +6,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import java.nio.ByteBuffer
@@ -75,7 +77,18 @@ object BeatTap {
 @UnstableApi
 class SonaraRenderersFactory(context: Context) : NextRenderersFactory(context) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? {
-        val base = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
+        // A roomy audio buffer: a heavy video start (4K decoding) can hold the playback thread for a moment, and a small
+        // buffer runs dry in that moment, which is the crackle at the start of some videos.
+        val sizes = DefaultAudioTrackBufferSizeProvider.Builder()
+            .setMinPcmBufferDurationUs(600_000)
+            .setMaxPcmBufferDurationUs(1_500_000)
+            .setPcmBufferMultiplicationFactor(8)
+            .build()
+        val base = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioTrackBufferSizeProvider(sizes)
+            .build()
         return BeatSink(base)
     }
 }

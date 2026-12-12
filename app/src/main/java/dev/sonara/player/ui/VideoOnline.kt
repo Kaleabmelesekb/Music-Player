@@ -65,6 +65,7 @@ fun SubSearchDialog(activity: VideoActivity, title: String, onClose: () -> Unit)
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf(SubSearch.cleanQuery(title)) }
     var lang by remember { mutableStateOf(dev.sonara.player.player.PlayerHub.store.getString("sub_lang", "en")) }
+    var subdlKey by remember { mutableStateOf(dev.sonara.player.player.PlayerHub.store.getString("subdl_key", "")) }
     var results by remember { mutableStateOf<List<SubResult>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -75,7 +76,8 @@ fun SubSearchDialog(activity: VideoActivity, title: String, onClose: () -> Unit)
         dev.sonara.player.player.PlayerHub.store.putString("sub_lang", lang)
         scope.launch {
             try {
-                results = SubSearch.search(query.trim(), lang)
+                dev.sonara.player.player.PlayerHub.store.putString("subdl_key", subdlKey.trim())
+                results = SubSearch.search(query.trim(), lang, subdlKey)
             } catch (e: Throwable) {
                 results = null
                 error = e.message ?: "Could not reach the subtitle service"
@@ -109,6 +111,7 @@ fun SubSearchDialog(activity: VideoActivity, title: String, onClose: () -> Unit)
                         FilterChip(selected = lang == code, onClick = { lang = code }, label = { Text(name, maxLines = 1, softWrap = false) })
                     }
                 }
+                OutlinedTextField(subdlKey, { subdlKey = it }, singleLine = true, label = { Text("SubDL key (optional extra source)") }, modifier = Modifier.fillMaxWidth(), textStyle = MaterialTheme.typography.bodySmall)
                 if (busy) Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 results?.let { list ->
@@ -116,7 +119,7 @@ fun SubSearchDialog(activity: VideoActivity, title: String, onClose: () -> Unit)
                     list.take(30).forEach { r ->
                         Column(Modifier.fillMaxWidth().clickable(enabled = !busy) { pick(r) }.padding(vertical = 8.dp)) {
                             Text(r.title + if (r.year.isNotBlank()) " (${r.year})" else "", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (r.release.isNotBlank()) Text(r.release, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (r.release.isNotBlank() || r.source.isNotBlank()) Text(listOf(r.source, r.release).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         HorizontalDivider()
                     }
