@@ -36,6 +36,52 @@ object LyricsFetcher {
         }
     }
 
+    /** One entry of a lyrics search, with what is needed to pick it. */
+    class LyricHit(val title: String, val artist: String, val album: String, val durationMs: Long, val synced: Boolean, val text: String)
+
+    /** A name without the usual noise: "(Radio Edit)", "[Official]", "feat. someone", "- Remastered". */
+    fun cleanTitle(t: String): String = t.replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
+        .replace(Regex("(?i)\\s+(feat\\.?|ft\\.?|featuring)\\s+.*"), " ")
+        .replace(Regex("\\s+-\\s+.*"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private fun firstArtist(a: String) = a.split('/', ',', '&', ';').first().trim()
+
+    /**
+     * Searches for lyrics with the title and artist given, widening step by step: both together, then as one phrase, then
+     * with the noise cleaned off, then the title alone. Network trouble is thrown so the screen can say so.
+     */
+    suspend fun search(title: String, artist: String, durationMs: Long): List<LyricHit> = withContext(Dispatchers.IO) {
+        val hits = LinkedHashMap<String, LyricHit>()
+        fun collect(json: String?) {
+            if (json == null) return
+            val arr = try { JSONArray(json) } catch (_: Exception) { return }
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val text = lyricsOf(o) ?: continue
+                val hit = LyricHit(
+                    o.optString("trackName"), o.optString("artistName"), o.optString("albumName"),
+                    (o.optDouble("duration", 0.0) * 1000).toLong(), Lrc.isSynced(text), text,
+                )
+                hits.putIfAbsent(hit.title.lowercase() + "|" + hit.artist.lowercase() + "|" + hit.durationMs / 1000, hit)
+            }
+        }
+        val ct = cleanTitle(title).ifBlank { title }
+        val ca = firstArtist(artist)
+        val queries = ArrayList<String>()
+        if (title.isNotBlank()) queries += "track_name=${enc(title)}" + if (artist.isNotBlank()) "&artist_name=${enc(artist)}" else ""
+        if ((title + artist).isNotBlank()) queries += "q=${enc("$title $artist".trim())}"
+        if (ct != title || ca != artist) queries += "q=${enc("$ct $ca".trim())}"
+        if (ct.isNotBlank()) queries += "q=${enc(ct)}"
+        for (q in queries.distinct()) {
+            collect(get("$BASE/search?$q"))
+            if (hits.size >= 6) break
+        }
+        val gap = { h: LyricHit -> if (durationMs > 0 && h.durationMs > 0) kotlin.math.abs(h.durationMs - durationMs) else 0L }
+        hits.values.sortedWith(
+            compareBy<LyricHit>({ if (gap(it) <= 3000) 0 else if (gap(it) <= 8000) 1 else 2 }, { !it.synced }, { gap(it) }),
+        ).take(25)
+    }
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     private fun get(url: String): String? {

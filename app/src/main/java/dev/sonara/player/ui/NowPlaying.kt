@@ -16,6 +16,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -208,9 +213,9 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
                         if (lyricsMode) {
-                            LyricsPane(vm, ui.currentId, position)
+                            LyricsArea(vm, ui.currentId, position, onClose = { showLyrics = false })
                         } else {
-                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f) { vm.toggleFavorite(ui.currentId) }
+                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f, onTap = { showLyrics = true }) { vm.toggleFavorite(ui.currentId) }
                         }
                     }
                 }
@@ -335,7 +340,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 
 /** Big cover that breathes while playing; swipe it sideways to change song. */
 @Composable
-private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float, onDoubleTap: () -> Unit) {
+private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float, onTap: () -> Unit, onDoubleTap: () -> Unit) {
     val scale by animateFloatAsState(if (playing) 1f else 0.88f, spring(dampingRatio = 0.6f, stiffness = 200f), label = "scale")
     var drag by remember { mutableFloatStateOf(0f) }
     Box(
@@ -347,7 +352,7 @@ private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean
                 scaleX = s
                 scaleY = s
             }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onDoubleTap() }) }
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onDoubleTap() }) }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
@@ -410,7 +415,7 @@ private fun Spectrum(modifier: Modifier, color: Color) {
 }
 
 @Composable
-private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long) {
+private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale: Float, onFind: () -> Unit) {
     val text = vm.lyrics(songId)
     val song = vm.song(songId)
     when {
@@ -424,7 +429,12 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long) {
                 "Paste them in once and they stay with the song.", style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center,
             )
-            if (song != null) TextButton(onClick = { vm.lyricsEditSong = song }) { Text("Add or find lyrics") }
+            if (song != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onFind) { Text("Find online") }
+                    TextButton(onClick = { vm.lyricsEditSong = song }) { Text("Paste") }
+                }
+            }
         }
         Lrc.isSynced(text) -> {
             val lines = remember(text) { Lrc.parse(text) }
@@ -436,7 +446,7 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long) {
                     val current = i == active
                     Text(
                         line.text.ifBlank { "♪" },
-                        fontSize = if (current) 24.sp else 20.sp,
+                        fontSize = (if (current) 24 else 20).times(scale).sp,
                         fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -450,9 +460,52 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long) {
         }
         else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text, fontSize = 19.sp, lineHeight = 29.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                text, fontSize = (19 * scale).sp, lineHeight = (29 * scale).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         }
     }
+}
+
+/** Lyrics where the cover was, with the small row of controls under them. Tap the cover to get here, the cross to leave. */
+@Composable
+private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, onClose: () -> Unit) {
+    val song = vm.song(songId)
+    var sizeStep by remember { mutableIntStateOf(PlayerHub.store.getInt("lyr_size", 1).coerceIn(0, 3)) }
+    var searching by remember { mutableStateOf(false) }
+    val scale = listOf(0.85f, 1f, 1.2f, 1.45f)[sizeStep]
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(vm, songId, positionMs, scale) { searching = true } }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LyricButton("Close lyrics", onClose) { Icon(Icons.Rounded.Close, null, Modifier.size(20.dp)) }
+            LyricButton("Text size", {
+                sizeStep = (sizeStep + 1) % 4
+                PlayerHub.store.putInt("lyr_size", sizeStep)
+            }) { Icon(Icons.Rounded.FormatSize, null, Modifier.size(20.dp)) }
+            if (song != null) {
+                LyricButton("Edit lyrics", { vm.lyricsEditSong = song }) { Text("Edit", fontSize = 14.sp) }
+                LyricButton("Search for lyrics", { searching = true }) { Text("Search", fontSize = 14.sp) }
+            }
+        }
+    }
+    if (searching && song != null) {
+        LyricsSearchDialog(song, onPick = { text -> vm.saveLyrics(song.id, text); searching = false }, onClose = { searching = false })
+    }
+}
+
+@Composable
+private fun LyricButton(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .clickable(onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }

@@ -373,10 +373,17 @@ private fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 @Composable
 private fun LyricsEditor(vm: MusicViewModel, song: Song) {
     var text by remember(song.id) { mutableStateOf(vm.lyrics(song.id) ?: "") }
-    var searching by remember(song.id) { mutableStateOf(false) }
+    var finding by remember(song.id) { mutableStateOf(false) }
     var note by remember(song.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val close = { vm.lyricsEditSong = null }
+    if (finding) {
+        LyricsSearchDialog(
+            song,
+            onPick = { picked -> text = picked; note = if (Lrc.isSynced(picked)) "Synced lyrics added." else "Lyrics added."; finding = false },
+            onClose = { finding = false },
+        )
+    }
     AlertDialog(
         onDismissRequest = { close() },
         title = { Text("Lyrics · ${song.title}") },
@@ -395,30 +402,13 @@ private fun LyricsEditor(vm: MusicViewModel, song: Song) {
                     placeholder = { Text("Lyrics") },
                 )
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        enabled = !searching,
-                        onClick = {
-                            searching = true
-                            note = null
-                            scope.launch {
-                                val found = LyricsFetcher.find(song)
-                                searching = false
-                                if (found != null) {
-                                    text = found
-                                    note = if (Lrc.isSynced(found)) "Found synced lyrics." else "Found lyrics."
-                                } else {
-                                    note = "Nothing found, or no connection."
-                                }
-                            }
-                        },
-                    ) { Text(if (searching) "Searching…" else "Find online") }
-                    if (searching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    TextButton(onClick = { finding = true }) { Text("Find online") }
                     note?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
                 Text(
-                    "Find online asks lrclib.net with the song's title, artist and length. Nothing else is sent.",
+                    "Find online asks lrclib.net with the title and artist shown in the search box, which you can change. Nothing else is sent.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
