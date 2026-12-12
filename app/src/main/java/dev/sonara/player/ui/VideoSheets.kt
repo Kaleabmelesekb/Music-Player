@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -266,7 +267,7 @@ fun AudioPanel(activity: VideoActivity, onClose: () -> Unit) {
 }
 
 @Composable
-fun SubtitlePanel(activity: VideoActivity, onClose: () -> Unit, onStyle: () -> Unit) {
+fun SubtitlePanel(activity: VideoActivity, onClose: () -> Unit, onStyle: () -> Unit, onSearch: () -> Unit) {
     val player = activity.player
     val (tracks, _) = rememberTracks(player)
     val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT && it.isSupported }
@@ -314,6 +315,7 @@ fun SubtitlePanel(activity: VideoActivity, onClose: () -> Unit, onStyle: () -> U
         if (pickedNth >= 0) LinkRow("Adjust timing of this track", Icons.Rounded.Tune) { activity.unlockEmbedded(pickedNth, pickedLabel) }
         Spacer(Modifier.height(6.dp))
         LinkRow("Open", Icons.Rounded.FolderOpen) { onClose(); activity.pickSubtitle() }
+        LinkRow("Search online", Icons.Rounded.Search, onSearch)
         LinkRow("Customization", Icons.Rounded.TextFields, onStyle)
 
         PanelHeading("Synchronization")

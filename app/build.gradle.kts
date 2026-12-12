@@ -80,6 +80,10 @@ dependencies {
     implementation("com.github.mwiede:jsch:0.2.21")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // Casting to a Chromecast or a TV: the phone serves the file over Wi-Fi.
+    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+
     testImplementation("junit:junit:4.13.2")
     // The Android SDK ships only stubs for org.json, so unit tests bring the real one.
     testImplementation("org.json:json:20240303")

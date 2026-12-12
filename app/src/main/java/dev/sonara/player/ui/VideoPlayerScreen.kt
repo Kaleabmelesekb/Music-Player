@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
@@ -128,6 +129,7 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import dev.sonara.player.VideoActivity
 import dev.sonara.player.data.Subtitles
+import dev.sonara.player.player.CastHub
 import dev.sonara.player.player.PlayerHub
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -589,6 +591,9 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                         IconButton(onClick = { open("subs") }) {
                             Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = if (activity.activeExternal >= 0) MaterialTheme.colorScheme.primary else Color.White)
                         }
+                        if (CastHub.state.collectAsStateWithLifecycle().value.available) {
+                            IconButton(onClick = { open("cast") }) { Icon(Icons.Rounded.Cast, "Cast", tint = Color.White) }
+                        }
                         Text(
                             when (decoder) { 0 -> "HW"; 1 -> "HW+"; else -> "SW" },
                             color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.Bold, fontSize = 14.sp,
@@ -676,10 +681,14 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             }
         }
 
+        CastOverlay(ui.title)
+
         // Panels slide over the picture; dialogs sit on top of that.
         when (panel) {
+            "subsearch" -> SubSearchDialog(activity, ui.title, onClose = { panel = null })
+            "cast" -> CastDialog(onClose = { panel = null })
             "audio" -> AudioPanel(activity) { panel = null }
-            "subs" -> SubtitlePanel(activity, onClose = { panel = null }, onStyle = { panel = "style" })
+            "subs" -> SubtitlePanel(activity, onClose = { panel = null }, onStyle = { panel = "style" }, onSearch = { panel = "subsearch" })
             "style" -> SubtitleStylePanel(subStyle, onBack = { panel = "subs" })
             "speed" -> SpeedPanel(ui.speed) { panel = null }
             "queue" -> QueuePanel { panel = null }

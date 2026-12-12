@@ -110,6 +110,7 @@ class VideoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PlayerHub.init(applicationContext)
+        dev.sonara.player.player.CastHub.init(applicationContext)
 
         val resuming = intent.getBooleanExtra(EXTRA_RESUME, false) && PlayerHub.ui.value.isVideo
         if (!resuming) {
@@ -435,6 +436,21 @@ class VideoActivity : ComponentActivity() {
         } catch (_: Throwable) {
         }
         return name
+    }
+
+    /** Keeps a subtitle downloaded from the internet next to the app, remembers it for this video and shows it. */
+    fun applyDownloadedSubtitle(name: String, bytes: ByteArray): Boolean {
+        val cues = Subtitles.parse(name, bytes)
+        if (cues.isEmpty()) return false
+        val dir = java.io.File(filesDir, "subs").apply { mkdirs() }
+        val file = java.io.File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        file.writeBytes(bytes)
+        val uri = Uri.fromFile(file)
+        currentVideoId()?.let { PlayerHub.store.putString("sub_$it", uri.toString()) }
+        externalSubs.removeAll { it.name == name }
+        externalSubs.add(ExternalSub(name, uri, cues))
+        selectExternal(externalSubs.lastIndex)
+        return true
     }
 
     /** Copies a subtitle track out of the video file so its timing can be shifted. [nth] counts the video's own subtitle tracks. */
