@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
@@ -80,6 +81,9 @@ import kotlinx.coroutines.launch
 /** Every sheet and dialog in the app lives here, driven by fields on the view model. */
 @Composable
 fun Sheets(vm: MusicViewModel) {
+    val access = rememberMediaAccess()
+    vm.tagSong?.let { TagEditorDialog(vm, access, it) }
+    vm.deleteSongs?.let { DeleteSongsDialog(vm, access, it) }
     vm.actionSong?.let { SongActionsSheet(vm, it) }
     if (vm.queueOpen) QueueSheet(vm)
     if (vm.sleepOpen) SleepDialog(vm)
@@ -146,10 +150,15 @@ private fun SongActionsSheet(vm: MusicViewModel, song: Song) {
             ActionRow(Icons.Rounded.Person, "Go to artist", {
                 close(); vm.nowPlayingOpen = false; vm.go(Route.ArtistPage(song.artist))
             })
+            ActionRow(Icons.Rounded.Edit, "Edit tags", { close(); vm.tagSong = song })
             ActionRow(Icons.Rounded.DriveFileRenameOutline, "Rename", { close(); vm.renameSong = song })
             ActionRow(Icons.Rounded.Lyrics, "Lyrics", { close(); vm.lyricsEditSong = song })
             ActionRow(Icons.Rounded.Share, "Share", { close(); vm.share(song) })
             ActionRow(Icons.Rounded.Info, "Song info", { close(); vm.infoSong = song })
+            ActionRow(
+                Icons.Rounded.Delete, "Delete from device", { close(); vm.deleteSongs = listOf(song) },
+                tint = MaterialTheme.colorScheme.error,
+            )
             Spacer(Modifier.height(12.dp))
         }
     }

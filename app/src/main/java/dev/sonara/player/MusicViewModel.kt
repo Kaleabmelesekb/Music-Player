@@ -11,7 +11,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sonara.player.data.Album
 import dev.sonara.player.data.Artist
+import dev.sonara.player.data.AlbumSort
+import dev.sonara.player.data.ArtistSort
 import dev.sonara.player.data.Folder
+import dev.sonara.player.data.Genre
 import dev.sonara.player.data.MediaRepository
 import dev.sonara.player.data.Playlist
 import dev.sonara.player.data.Settings
@@ -20,6 +23,8 @@ import dev.sonara.player.data.SongSort
 import dev.sonara.player.data.Video
 import dev.sonara.player.data.VideoFolder
 import dev.sonara.player.player.PlayerHub
+import dev.sonara.player.ui.BoolPref
+import dev.sonara.player.ui.IntPref
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +38,7 @@ sealed interface Route {
     data class PlaylistPage(val id: Long) : Route
     data class FolderPage(val path: String) : Route
     data class Smart(val kind: SmartKind) : Route
+    data class GenrePage(val name: String) : Route
     data class VideoFolderPage(val path: String) : Route
     data object Equalizer : Route
     data object Network : Route
@@ -68,25 +74,63 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private var byId: Map<Long, Song> = emptyMap()
     fun song(id: Long): Song? = byId[id]
 
+    private val _genres = MutableStateFlow<List<Genre>>(emptyList())
+    val genres: StateFlow<List<Genre>> = _genres
+
+    /** What the lists look like: sort order, grid size and style. Each one is saved the moment it changes. */
+    val lib = LibPrefs()
+
     fun refresh() {
         if (!hasPermission || loading) return
         loading = true
         viewModelScope.launch {
             val min = settings.value.minDurationSec * 1000L
             val list = withContext(Dispatchers.IO) { MediaRepository.loadSongs(getApplication<Application>(), min) }
-            val albums = withContext(Dispatchers.Default) { MediaRepository.albumsOf(list) }
-            val artists = withContext(Dispatchers.Default) { MediaRepository.artistsOf(list, albums) }
-            val folders = withContext(Dispatchers.Default) { MediaRepository.foldersOf(list) }
-            byId = list.associateBy { it.id }
-            PlayerHub.library = byId
-            _songs.value = list
-            _albums.value = albums
-            _artists.value = artists
-            _folders.value = folders
+            publish(list)
             // Favourites and playlists may mention songs that are gone now.
             PlayerHub.restore(byId)
             loading = false
             loaded = true
+        }
+    }
+
+    private suspend fun publish(list: List<Song>) {
+        val albums = withContext(Dispatchers.Default) { MediaRepository.albumsOf(list) }
+        val artists = withContext(Dispatchers.Default) { MediaRepository.artistsOf(list, albums, lib.albumArtists.v) }
+        val folders = withContext(Dispatchers.Default) { MediaRepository.foldersOf(list) }
+        val genres = withContext(Dispatchers.Default) { MediaRepository.genresOf(list) }
+        byId = list.associateBy { it.id }
+        PlayerHub.library = byId
+        _songs.value = list
+        _albums.value = albums
+        _artists.value = artists
+        _folders.value = folders
+        _genres.value = genres
+    }
+
+    /** Groups the artists again, after "Album artists" was switched. */
+    fun regroupArtists() {
+        _artists.value = MediaRepository.artistsOf(_songs.value, _albums.value, lib.albumArtists.v)
+    }
+
+    /** Shows a song's new tags at once; the media database catches up on its own a moment later. */
+    fun songEdited(updated: Song) {
+        viewModelScope.launch { publish(_songs.value.map { if (it.id == updated.id) updated else it }) }
+    }
+
+    /** The files are gone: take the songs out of the lists, playlists, favourites and the queue. */
+    fun songsDeleted(ids: Collection<Long>) {
+        val gone = ids.toSet()
+        if (gone.isEmpty()) return
+        savePlaylists(_playlists.value.map { p -> p.copy(songIds = p.songIds.filter { it !in gone }) })
+        val favs = _favorites.value - gone
+        _favorites.value = favs
+        store.saveFavorites(favs)
+        PlayerHub.queue().filter { it.id in gone }.map { it.index }.sortedDescending().forEach { PlayerHub.removeAt(it) }
+        selected.clear()
+        viewModelScope.launch {
+            publish(_songs.value.filter { it.id !in gone })
+            refresh()
         }
     }
 
@@ -215,16 +259,41 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sorted(list: List<Song>, sort: SongSort): List<Song> {
+    /** [reverse] flips the natural order of the chosen sort (A to Z, newest first, longest first...). */
+    fun sorted(list: List<Song>, sort: SongSort, reverse: Boolean = false, skipFillers: Boolean = false): List<Song> {
         val counts = PlayerHub.stats.value.counts
-        return when (sort) {
-            SongSort.Title -> list.sortedBy { it.title.lowercase() }
-            SongSort.Artist -> list.sortedWith(compareBy({ it.artist.lowercase() }, { it.title.lowercase() }))
-            SongSort.Album -> list.sortedWith(compareBy({ it.album.lowercase() }, { it.track }))
+        fun k(s: String) = sortKey(s, skipFillers)
+        val out = when (sort) {
+            SongSort.Title -> list.sortedBy { k(it.title) }
+            SongSort.Artist -> list.sortedWith(compareBy({ k(it.artist) }, { k(it.title) }))
+            SongSort.Album -> list.sortedWith(compareBy({ k(it.album) }, { it.track }))
             SongSort.Recent -> list.sortedByDescending { it.dateAdded }
             SongSort.Longest -> list.sortedByDescending { it.durationMs }
             SongSort.MostPlayed -> list.sortedByDescending { counts[it.id] ?: 0 }
+            SongSort.Year -> list.sortedWith(compareBy({ it.year }, { k(it.title) }))
         }
+        return if (reverse) out.reversed() else out
+    }
+
+    fun sortedAlbums(list: List<Album>, sort: AlbumSort, reverse: Boolean, skipFillers: Boolean): List<Album> {
+        fun k(s: String) = sortKey(s, skipFillers)
+        val out = when (sort) {
+            AlbumSort.Title -> list.sortedBy { k(it.title) }
+            AlbumSort.Artist -> list.sortedWith(compareBy({ k(it.artist) }, { k(it.title) }))
+            AlbumSort.Year -> list.sortedWith(compareBy({ it.year }, { k(it.title) }))
+            AlbumSort.Recent -> list.sortedByDescending { a -> a.songs.maxOfOrNull { it.dateAdded } ?: 0L }
+            AlbumSort.Count -> list.sortedByDescending { it.songs.size }
+        }
+        return if (reverse) out.reversed() else out
+    }
+
+    fun sortedArtists(list: List<Artist>, sort: ArtistSort, reverse: Boolean, skipFillers: Boolean): List<Artist> {
+        val out = when (sort) {
+            ArtistSort.Name -> list.sortedBy { sortKey(it.name, skipFillers) }
+            ArtistSort.Albums -> list.sortedByDescending { it.albums.size }
+            ArtistSort.Count -> list.sortedByDescending { it.songs.size }
+        }
+        return if (reverse) out.reversed() else out
     }
 
     // -- searches --------------------------------------------------------------------------------------------
@@ -269,6 +338,42 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     var queueOpen by mutableStateOf(false)
     var sleepOpen by mutableStateOf(false)
 
+    // -- picking several songs ---------------------------------------------------------------------------------
+
+    /** Ids of the songs ticked after a long press. While any are ticked, rows toggle instead of playing. */
+    val selected = mutableStateListOf<Long>()
+    val selecting: Boolean get() = selected.isNotEmpty()
+    private var selectPool: List<Song> = emptyList()
+    /** The playlist the picked songs come from, so they can be taken out of it. */
+    var selectPlaylist by mutableStateOf<Long?>(null)
+        private set
+
+    fun beginSelect(first: Song, pool: List<Song>, playlistId: Long? = null) {
+        selectPool = pool
+        selectPlaylist = playlistId
+        selected.clear()
+        selected.add(first.id)
+    }
+
+    fun toggleSelect(id: Long) {
+        if (id in selected) selected.remove(id) else selected.add(id)
+    }
+
+    fun selectAll() {
+        selected.clear()
+        selected.addAll(selectPool.map { it.id })
+    }
+
+    fun clearSelection() {
+        selected.clear()
+    }
+
+    /** The picked songs, in the order of the list they were picked from. */
+    fun selectedSongs(): List<Song> = selectPool.filter { it.id in selected }
+
+    var tagSong by mutableStateOf<Song?>(null)
+    var deleteSongs by mutableStateOf<List<Song>?>(null)
+
     var actionSong by mutableStateOf<Song?>(null)
     /** Set when the song menu was opened from a playlist page, so it can offer to remove the song. */
     var actionPlaylist by mutableStateOf<Long?>(null)
@@ -290,10 +395,12 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     var libraryPage by mutableIntStateOf(0)
 
     fun go(route: Route) {
+        selected.clear()
         stack.add(route)
     }
 
     fun back(): Boolean {
+        selected.clear()
         if (stack.isNotEmpty()) {
             stack.removeAt(stack.lastIndex)
             return true
@@ -302,6 +409,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectTab(i: Int) {
+        selected.clear()
         stack.clear()
         tab = i
     }
@@ -321,4 +429,33 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val chooser = Intent.createChooser(send, "Share ${song.title}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         getApplication<Application>().startActivity(chooser)
     }
+}
+
+/** Saved choices for how the Music lists look. */
+class LibPrefs {
+    val songRev = BoolPref("lib_song_rev", false)
+    val skipFillers = BoolPref("lib_skip_fillers", false)
+    val albumSort = IntPref("lib_album_sort", 0)
+    val albumRev = BoolPref("lib_album_rev", false)
+    val albumCols = IntPref("lib_album_cols", 2)
+    val albumRound = BoolPref("lib_album_round", false)
+    val albumList = BoolPref("lib_album_list", !PlayerHub.store.getBool("s_grid", true))
+    val artistSort = IntPref("lib_artist_sort", 0)
+    val artistRev = BoolPref("lib_artist_rev", false)
+    val artistCols = IntPref("lib_artist_cols", 3)
+    val artistRound = BoolPref("lib_artist_round", false)
+    val artistList = BoolPref("lib_artist_list", false)
+    val albumArtists = BoolPref("lib_album_artists", false)
+}
+
+private val fillerWords = Regex("^(the|an|a)\\s+")
+
+/** What a name is sorted by. With [skipFillers] "The Weeknd" files under W and "(Intro)" under I. */
+fun sortKey(text: String, skipFillers: Boolean): String {
+    var t = text.trim().lowercase()
+    if (skipFillers) {
+        t = t.trimStart { !it.isLetterOrDigit() }
+        t = fillerWords.replaceFirst(t, "")
+    }
+    return t
 }

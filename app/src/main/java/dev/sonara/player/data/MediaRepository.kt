@@ -24,6 +24,11 @@ object MediaRepository {
             add(MediaStore.Audio.Media.MIME_TYPE)
             if (Build.VERSION.SDK_INT >= 29) add(MediaStore.Audio.Media.RELATIVE_PATH)
             else add(@Suppress("DEPRECATION") MediaStore.Audio.Media.DATA)
+            // Album artist and genre are columns of the media database from Android 11.
+            if (Build.VERSION.SDK_INT >= 30) {
+                add(MediaStore.Audio.Media.ALBUM_ARTIST)
+                add(MediaStore.Audio.Media.GENRE)
+            }
         }.toTypedArray()
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
         val args = arrayOf(minDurationMs.toString())
@@ -44,6 +49,8 @@ object MediaRepository {
                 val iMime = c.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
                 val iPath = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
                 else c.getColumnIndexOrThrow(@Suppress("DEPRECATION") MediaStore.Audio.Media.DATA)
+                val iAlbumArtist = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST) else -1
+                val iGenre = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
                 while (c.moveToNext()) {
                     val file = c.getString(iName) ?: ""
                     val rawPath = c.getString(iPath) ?: ""
@@ -63,6 +70,8 @@ object MediaRepository {
                         folder = folder.ifBlank { "Music" },
                         fileName = file,
                         mime = c.getString(iMime) ?: "audio/*",
+                        albumArtist = if (iAlbumArtist >= 0) clean(c.getString(iAlbumArtist), "") else "",
+                        genre = if (iGenre >= 0) clean(c.getString(iGenre), "") else "",
                     )
                 }
             }
@@ -80,19 +89,28 @@ object MediaRepository {
             Album(
                 id = key.first,
                 title = key.second,
-                artist = list.groupingBy { it.artist }.eachCount().maxByOrNull { it.value }?.key ?: UNKNOWN_ARTIST,
+                artist = list.firstOrNull { it.albumArtist.isNotBlank() }?.albumArtist
+                    ?: list.groupingBy { it.artist }.eachCount().maxByOrNull { it.value }?.key ?: UNKNOWN_ARTIST,
                 year = list.maxOf { it.year },
                 songs = tracks,
             )
         }.sortedBy { it.title.lowercase() }
 
-    fun artistsOf(songs: List<Song>, albums: List<Album>): List<Artist> =
-        songs.groupBy { it.artist }.map { (name, list) ->
+    /** With [byAlbumArtist] a song belongs to its album's artist, so "Song feat. Someone" stays with the album. */
+    fun artistsOf(songs: List<Song>, albums: List<Album>, byAlbumArtist: Boolean = false): List<Artist> {
+        fun key(s: Song) = if (byAlbumArtist && s.albumArtist.isNotBlank()) s.albumArtist else s.artist
+        return songs.groupBy { key(it) }.map { (name, list) ->
             Artist(
                 name = name,
-                albums = albums.filter { al -> al.songs.any { it.artist == name } },
+                albums = albums.filter { al -> al.songs.any { key(it) == name } },
                 songs = list.sortedWith(compareBy({ it.album.lowercase() }, { it.track })),
             )
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    fun genresOf(songs: List<Song>): List<Genre> =
+        songs.groupBy { it.genre.ifBlank { "Unknown genre" } }.map { (name, list) ->
+            Genre(name, list.sortedBy { it.title.lowercase() })
         }.sortedBy { it.name.lowercase() }
 
     fun foldersOf(songs: List<Song>): List<Folder> =

@@ -11,7 +11,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +29,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -155,7 +160,10 @@ fun EqBars(playing: Boolean, color: Color, modifier: Modifier = Modifier.size(18
     }
 }
 
-/** A song line. Swiping it to the right puts the song next in the queue, so you never have to open a menu for that. */
+/**
+ * A song line. Swiping it to the right puts the song next in the queue, so you never have to open a menu for that.
+ * A long press starts picking several songs; while [selecting], the row shows a tick instead of the menu button.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongRow(
@@ -166,11 +174,15 @@ fun SongRow(
     onClick: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    hasLyrics: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { target ->
-            if (target == SwipeToDismissBoxValue.StartToEnd) {
+            if (target == SwipeToDismissBoxValue.StartToEnd && !selecting) {
                 PlayerHub.playNext(song)
                 Toast.makeText(ctx, "Playing next: ${song.title}", Toast.LENGTH_SHORT).show()
             }
@@ -180,6 +192,7 @@ fun SongRow(
     SwipeToDismissBox(
         state = state,
         modifier = modifier,
+        enableDismissFromStartToEnd = !selecting,
         enableDismissFromEndToStart = false,
         backgroundContent = {
             Box(
@@ -193,10 +206,11 @@ fun SongRow(
             }
         },
     ) {
-        SongRowContent(song, current, playing, favorite, onClick, onMore)
+        SongRowContent(song, current, playing, favorite, onClick, onMore, selecting, selected, hasLyrics, onLongClick)
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongRowContent(
     song: Song,
@@ -205,12 +219,18 @@ private fun SongRowContent(
     favorite: Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
+    selecting: Boolean,
+    selected: Boolean,
+    hasLyrics: Boolean,
+    onLongClick: (() -> Unit)?,
 ) {
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .clickable(onClick = onClick)
+            .background(colors.background)
+            .background(if (selected) colors.primary.copy(alpha = 0.16f) else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -233,10 +253,21 @@ private fun SongRowContent(
                 style = MaterialTheme.typography.titleSmall,
                 color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                "${song.artist} · ${song.album}", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hasLyrics) {
+                    Text(
+                        "LYRICS", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .border(0.8.dp, colors.onSurfaceVariant.copy(alpha = 0.7f), RoundedCornerShape(50))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                Text(
+                    "${song.artist} · ${song.album}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (favorite) {
             Icon(
@@ -247,8 +278,18 @@ private fun SongRowContent(
             )
         }
         Text(fmtTime(song.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        IconButton(onClick = onMore) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (selecting) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (selected) "Picked" else "Not picked",
+                    tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                )
+            }
+        } else {
+            IconButton(onClick = onMore) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

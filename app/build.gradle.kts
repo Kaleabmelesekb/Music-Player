@@ -75,6 +75,8 @@ dependencies {
     // VP8, VP9, AV1) for files the phone's own decoder cannot handle.
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")
     implementation("androidx.palette:palette-ktx:1.0.0")
+    // Writes tags (title, artist, album, genre...) into the audio files.
+    implementation("net.jthink:jaudiotagger:3.0.1")
 
     // Network sources: Windows shares, FTP, SFTP, WebDAV and media servers.
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")

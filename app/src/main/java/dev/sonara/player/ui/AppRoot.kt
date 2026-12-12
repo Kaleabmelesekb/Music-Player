@@ -84,8 +84,9 @@ private val tabs = listOf(
 fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
 
-    BackHandler(enabled = vm.nowPlayingOpen || vm.stack.isNotEmpty() || vm.tab != 0) {
+    BackHandler(enabled = vm.selecting || vm.nowPlayingOpen || vm.stack.isNotEmpty() || vm.tab != 0) {
         when {
+            vm.selecting -> vm.clearSelection()
             vm.nowPlayingOpen -> vm.nowPlayingOpen = false
             vm.stack.isNotEmpty() -> vm.back()
             else -> vm.tab = 0
@@ -113,20 +114,23 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
             bottomBar = { BottomArea(vm) },
         ) { pad ->
             val route = vm.stack.lastOrNull()
-            Column(Modifier.padding(pad).fillMaxSize()) {
-                when {
-                    !vm.hasPermission && route == null && vm.tab != 2 && vm.tab != 3 -> PermissionScreen(onRequestPermission, Modifier.fillMaxSize())
-                    route != null -> RouteScreen(vm, route, Modifier.fillMaxSize())
-                    else -> {
-                        TopBar(vm)
-                        when (vm.tab) {
-                            0 -> HomeScreen(vm, Modifier.fillMaxSize())
-                            1 -> LibraryScreen(vm, Modifier.fillMaxSize())
-                            2 -> VideosScreen(vm, Modifier.fillMaxSize())
-                            else -> MixScreen(vm, Modifier.fillMaxSize())
+            Box(Modifier.padding(pad).fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    when {
+                        !vm.hasPermission && route == null && vm.tab != 2 && vm.tab != 3 -> PermissionScreen(onRequestPermission, Modifier.fillMaxSize())
+                        route != null -> RouteScreen(vm, route, Modifier.fillMaxSize())
+                        else -> {
+                            TopBar(vm)
+                            when (vm.tab) {
+                                0 -> HomeScreen(vm, Modifier.fillMaxSize())
+                                1 -> LibraryScreen(vm, Modifier.fillMaxSize())
+                                2 -> VideosScreen(vm, Modifier.fillMaxSize())
+                                else -> MixScreen(vm, Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }
+                if (vm.selecting) SelectionBar(vm, Modifier.align(Alignment.TopCenter))
             }
         }
 

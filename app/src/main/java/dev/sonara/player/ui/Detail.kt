@@ -54,6 +54,7 @@ fun RouteScreen(vm: MusicViewModel, route: Route, modifier: Modifier = Modifier)
     val albums by vm.albums.collectAsStateWithLifecycle()
     val artists by vm.artists.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
+    val genres by vm.genres.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val favs by vm.favorites.collectAsStateWithLifecycle()
     val stats by PlayerHub.stats.collectAsStateWithLifecycle()
@@ -105,6 +106,13 @@ fun RouteScreen(vm: MusicViewModel, route: Route, modifier: Modifier = Modifier)
             val f = folders.firstOrNull { it.path == route.path }
             if (f == null) MissingPage(back, modifier) else DetailScreen(
                 vm, f.name, f.path, f.songs, f.name, f.songs.firstOrNull(), f.songs.firstOrNull()?.albumId ?: -1L, modifier, onBack = back,
+            )
+        }
+        is Route.GenrePage -> {
+            val songsOfGenre = genres.firstOrNull { it.name == route.name }?.songs
+            if (songsOfGenre == null) MissingPage(back, modifier) else DetailScreen(
+                vm, route.name, "${songsOfGenre.size} songs · ${fmtTotal(songsOfGenre.sumOf { it.durationMs })}",
+                songsOfGenre, route.name, songsOfGenre.firstOrNull(), songsOfGenre.firstOrNull()?.albumId ?: -1L, modifier, onBack = back,
             )
         }
         is Route.Smart -> {
@@ -205,14 +213,7 @@ fun DetailScreen(
         }
         extra?.invoke(this)
         items(songs, key = { it.id }) { s ->
-            SongRow(
-                s, current = s.id == ui.currentId, playing = ui.isPlaying, favorite = s.id in favs,
-                onClick = { vm.play(songs, songs.indexOf(s), source) },
-                onMore = {
-                    vm.actionPlaylist = playlistId
-                    vm.actionSong = s
-                },
-            )
+            SongRowV(vm, s, songs, source, ui, favs, playlistId)
         }
     }
 }

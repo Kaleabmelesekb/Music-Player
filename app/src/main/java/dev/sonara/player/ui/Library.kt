@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,16 +32,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.ViewList
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,45 +56,59 @@ import dev.sonara.player.Route
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import dev.sonara.player.SmartKind
+import dev.sonara.player.data.AlbumSort
+import dev.sonara.player.data.ArtistSort
 import dev.sonara.player.data.SongSort
 import dev.sonara.player.player.PlayerHub
 import kotlinx.coroutines.launch
 
-private val TabNames = listOf("Songs", "Albums", "Artists", "Playlists", "Folders")
+private val TabNames = listOf("Songs", "Albums", "Artists", "Playlists", "Folders", "Genres")
+
+/** The order the sort sheet lists the song sorts in. */
+private val SongSortOrder = listOf(SongSort.Title, SongSort.Album, SongSort.Artist, SongSort.Year, SongSort.Recent, SongSort.Longest, SongSort.MostPlayed)
 
 @Composable
 fun LibraryScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val pager = rememberPagerState(initialPage = vm.libraryPage, pageCount = { TabNames.size })
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { vm.libraryPage = it } }
     val scope = rememberCoroutineScope()
+    val tabState = rememberLazyListState()
+    LaunchedEffect(pager.currentPage) { tabState.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0)) }
     Column(modifier) {
-        Spacer(Modifier.height(4.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Spacer(Modifier.height(2.dp))
+        LazyRow(state = tabState, contentPadding = PaddingValues(horizontal = 8.dp)) {
             items(TabNames.size) { i ->
                 val sel = pager.currentPage == i
-                Text(
-                    TabNames[i],
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                Column(
+                    Modifier
+                        .width(IntrinsicSize.Max)
                         .clickable { scope.launch { pager.animateScrollToPage(i) } }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                )
+                        .padding(horizontal = 10.dp),
+                ) {
+                    Text(
+                        TabNames[i],
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (sel) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
             when (page) {
                 0 -> SongsPage(vm)
                 1 -> AlbumsPage(vm)
                 2 -> ArtistsPage(vm)
                 3 -> PlaylistsPage(vm)
-                else -> FoldersPage(vm)
+                4 -> FoldersPage(vm)
+                else -> GenresPage(vm)
             }
         }
     }
@@ -112,56 +122,43 @@ private fun SongsPage(vm: MusicViewModel) {
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
     val stats by PlayerHub.stats.collectAsStateWithLifecycle()
     val sort = SongSort.entries[settings.songSort.coerceIn(0, SongSort.entries.lastIndex)]
-    val list = remember(songs, sort, stats.counts) { vm.sorted(songs, sort) }
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "${list.size} songs · ${fmtTotal(list.sumOf { it.durationMs })}",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
+    val rev = vm.lib.songRev.v
+    val skip = vm.lib.skipFillers.v
+    val list = remember(songs, sort, rev, skip, stats.counts) { vm.sorted(songs, sort, rev, skip) }
+    var sheet by remember { mutableStateOf(false) }
+    if (sheet) {
+        SortSheet(
+            SongSortOrder.map { it.label }, SongSortOrder.indexOf(sort), rev, vm.lib.skipFillers,
+            onPick = { i, r ->
+                vm.updateSettings { it.copy(songSort = SongSortOrder[i].ordinal) }
+                vm.lib.songRev.v = r
+                sheet = false
+            },
+            onDismiss = { sheet = false },
+        )
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            PageHeader(
+                "${list.size} Songs", sort.label, rev, onSort = { sheet = true },
+                menu = {
+                    LibMenu(
+                        onShuffle = { vm.shuffle(list, "All songs") }, onSort = { sheet = true }, grid = null,
+                        albumArtists = null, onAlbumArtistsChanged = {}, onSettings = { vm.go(Route.Settings) },
+                    )
+                },
             )
-            Box {
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .clickable { menu = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Rounded.Sort, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text(sort.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    SongSort.entries.forEach { s ->
-                        DropdownMenuItem(
-                            text = { Text(s.label) },
-                            onClick = {
-                                vm.updateSettings { it.copy(songSort = s.ordinal) }
-                                menu = false
-                            },
-                        )
-                    }
+            if (list.isEmpty()) {
+                EmptyState(Icons.Rounded.Schedule, "Nothing here yet", "Songs on this phone show up here.")
+            }
+            LazyColumn(Modifier.fillMaxSize(), state = vm.listState("songs"), contentPadding = PaddingValues(bottom = 88.dp)) {
+                items(list, key = { it.id }) { s ->
+                    SongRowV(vm, s, list, "All songs", ui, favs)
                 }
             }
         }
-        if (list.isEmpty()) {
-            EmptyState(Icons.Rounded.Schedule, "Nothing here yet", "Songs on this phone show up here.")
-        }
-        LazyColumn(Modifier.fillMaxSize(), state = vm.listState("songs"), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(list, key = { it.id }) { s ->
-                SongRow(
-                    s, current = s.id == ui.currentId, playing = ui.isPlaying, favorite = s.id in favs,
-                    onClick = { vm.play(list, list.indexOf(s), "All songs") },
-                    onMore = { vm.actionSong = s },
-                )
-            }
+        if (list.isNotEmpty() && !vm.selecting) {
+            ShuffleFab({ vm.shuffle(list, "All songs") }, Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 18.dp))
         }
     }
 }
@@ -169,37 +166,49 @@ private fun SongsPage(vm: MusicViewModel) {
 @Composable
 private fun AlbumsPage(vm: MusicViewModel) {
     val albums by vm.albums.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
+    val songs by vm.songs.collectAsStateWithLifecycle()
+    val lib = vm.lib
+    val sort = AlbumSort.entries[lib.albumSort.v.coerceIn(0, AlbumSort.entries.lastIndex)]
+    val rev = lib.albumRev.v
+    val skip = lib.skipFillers.v
+    val list = remember(albums, sort, rev, skip) { vm.sortedAlbums(albums, sort, rev, skip) }
+    var sheet by remember { mutableStateOf(false) }
+    if (sheet) {
+        SortSheet(
+            AlbumSort.entries.map { it.label }, sort.ordinal, rev, lib.skipFillers,
+            onPick = { i, r -> lib.albumSort.v = i; lib.albumRev.v = r; sheet = false },
+            onDismiss = { sheet = false },
+        )
+    }
+    val prefs = remember { GridPrefs(lib.albumCols, lib.albumRound, lib.albumList) }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "${albums.size} albums", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { vm.updateSettings { it.copy(gridAlbums = !it.gridAlbums) } }) {
-                Icon(
-                    if (settings.gridAlbums) Icons.Rounded.ViewList else Icons.Rounded.GridView,
-                    contentDescription = "Switch layout", tint = MaterialTheme.colorScheme.primary,
+        PageHeader(
+            "${list.size} Albums", sort.label, rev, onSort = { sheet = true },
+            menu = {
+                LibMenu(
+                    onShuffle = { vm.shuffle(songs, "All songs") }, onSort = { sheet = true }, grid = prefs,
+                    albumArtists = null, onAlbumArtistsChanged = {}, onSettings = { vm.go(Route.Settings) },
                 )
-            }
-        }
-        if (settings.gridAlbums) {
+            },
+        )
+        if (!lib.albumList.v) {
+            val cols = lib.albumCols.v.coerceIn(1, 4)
             LazyVerticalGrid(
-                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = vm.gridState("albums"),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+                GridCells.Fixed(cols), Modifier.fillMaxSize(), state = vm.gridState("albums"),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp),
             ) {
-                items(albums, key = { it.id to it.title }) { a ->
-                    AlbumCard(a, onClick = { vm.go(Route.AlbumPage(a.id, a.title)) }, width = 160.dp)
+                items(list, key = { it.id to it.title }) { a ->
+                    LibTile(
+                        a.title, "${a.artist} • ${a.songs.size} ${if (a.songs.size == 1) "Song" else "Songs"}",
+                        lib.albumRound.v, onClick = { vm.go(Route.AlbumPage(a.id, a.title)) },
+                    ) { m, shape ->
+                        Artwork(a.songs.firstOrNull()?.id ?: -1L, a.id, m, if (cols <= 2) 500 else 300, shape, a.title)
+                    }
                 }
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), state = vm.listState("albums_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(albums, key = { it.id to it.title }) { a ->
+                items(list, key = { it.id to it.title }) { a ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -207,7 +216,10 @@ private fun AlbumsPage(vm: MusicViewModel) {
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Artwork(a.songs.firstOrNull()?.id ?: -1L, a.id, Modifier.size(60.dp), 200, RoundedCornerShape(8.dp), a.title)
+                        Artwork(
+                            a.songs.firstOrNull()?.id ?: -1L, a.id, Modifier.size(60.dp), 200,
+                            if (lib.albumRound.v) CircleShape else RoundedCornerShape(8.dp), a.title,
+                        )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(a.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -226,22 +238,96 @@ private fun AlbumsPage(vm: MusicViewModel) {
 @Composable
 private fun ArtistsPage(vm: MusicViewModel) {
     val artists by vm.artists.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), state = vm.listState("artists"), contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(artists, key = { it.name }) { a ->
+    val songs by vm.songs.collectAsStateWithLifecycle()
+    val lib = vm.lib
+    val sort = ArtistSort.entries[lib.artistSort.v.coerceIn(0, ArtistSort.entries.lastIndex)]
+    val rev = lib.artistRev.v
+    val skip = lib.skipFillers.v
+    val list = remember(artists, sort, rev, skip) { vm.sortedArtists(artists, sort, rev, skip) }
+    var sheet by remember { mutableStateOf(false) }
+    if (sheet) {
+        SortSheet(
+            ArtistSort.entries.map { it.label }, sort.ordinal, rev, lib.skipFillers,
+            onPick = { i, r -> lib.artistSort.v = i; lib.artistRev.v = r; sheet = false },
+            onDismiss = { sheet = false },
+        )
+    }
+    val prefs = remember { GridPrefs(lib.artistCols, lib.artistRound, lib.artistList) }
+    fun sub(a: dev.sonara.player.data.Artist) =
+        "${a.albums.size} ${if (a.albums.size == 1) "Album" else "Albums"} • ${a.songs.size} ${if (a.songs.size == 1) "Song" else "Songs"}"
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(
+            "${list.size} Artists", sort.label, rev, onSort = { sheet = true },
+            menu = {
+                LibMenu(
+                    onShuffle = { vm.shuffle(songs, "All songs") }, onSort = { sheet = true }, grid = prefs,
+                    albumArtists = lib.albumArtists, onAlbumArtistsChanged = { vm.regroupArtists() },
+                    onSettings = { vm.go(Route.Settings) },
+                )
+            },
+        )
+        if (!lib.artistList.v) {
+            val cols = lib.artistCols.v.coerceIn(1, 4)
+            LazyVerticalGrid(
+                GridCells.Fixed(cols), Modifier.fillMaxSize(), state = vm.gridState("artists"),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp),
+            ) {
+                items(list, key = { it.name }) { a ->
+                    LibTile(a.name, sub(a), lib.artistRound.v, onClick = { vm.go(Route.ArtistPage(a.name)) }) { m, shape ->
+                        ArtistArt(a, m, shape, if (cols <= 2) 500 else 300)
+                    }
+                }
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize(), state = vm.listState("artists"), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(list, key = { it.name }) { a ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { vm.go(Route.ArtistPage(a.name)) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val first = a.songs.firstOrNull()
+                        Artwork(
+                            first?.id ?: -1L, first?.albumId ?: -1L, Modifier.size(56.dp), 200,
+                            if (lib.artistRound.v) CircleShape else RoundedCornerShape(8.dp), a.name,
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sub(a), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenresPage(vm: MusicViewModel) {
+    val genres by vm.genres.collectAsStateWithLifecycle()
+    if (genres.size <= 1 && genres.firstOrNull()?.name.let { it == null || it == "Unknown genre" }) {
+        EmptyState(Icons.Rounded.Schedule, "No genres yet", "Genres come from the tags in your files. Add them with Edit tags in a song's menu.")
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = vm.listState("genres"), contentPadding = PaddingValues(bottom = 24.dp)) {
+        items(genres, key = { it.name }) { g ->
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { vm.go(Route.ArtistPage(a.name)) }
+                    .clickable { vm.go(Route.GenrePage(g.name)) }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val first = a.songs.firstOrNull()
-                Artwork(first?.id ?: -1L, first?.albumId ?: -1L, Modifier.size(56.dp), 200, CircleShape, a.name)
+                val first = g.songs.firstOrNull()
+                Artwork(first?.id ?: -1L, first?.albumId ?: -1L, Modifier.size(56.dp), 200, RoundedCornerShape(8.dp), g.name)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(a.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(g.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${a.albums.size} albums · ${a.songs.size} songs", style = MaterialTheme.typography.bodySmall,
+                        "${g.songs.size} ${if (g.songs.size == 1) "Song" else "Songs"}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

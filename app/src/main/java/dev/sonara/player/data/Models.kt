@@ -21,6 +21,8 @@ data class Song(
     val folder: String,
     val fileName: String,
     val mime: String,
+    val albumArtist: String = "",
+    val genre: String = "",
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
     val artUri: Uri get() = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
@@ -57,6 +59,11 @@ data class Album(
 data class Artist(
     val name: String,
     val albums: List<Album>,
+    val songs: List<Song>,
+)
+
+data class Genre(
+    val name: String,
     val songs: List<Song>,
 )
 
@@ -120,9 +127,14 @@ data class Settings(
     val seekStepSec: Int = 10,
 )
 
+/** The order of the entries is saved by number, so new ones go at the end. */
 enum class SongSort(val label: String) {
-    Title("Title"), Artist("Artist"), Album("Album"), Recent("Recently added"), Longest("Longest"), MostPlayed("Most played")
+    Title("Title"), Artist("Artist"), Album("Album"), Recent("Date added"), Longest("Duration"), MostPlayed("Most played"), Year("Year")
 }
+
+enum class AlbumSort(val label: String) { Title("Title"), Artist("Album artist"), Year("Year"), Recent("Date added"), Count("Song count") }
+
+enum class ArtistSort(val label: String) { Name("Name"), Albums("Album count"), Count("Song count") }
 
 const val UNKNOWN_ARTIST = "Unknown artist"
 const val UNKNOWN_ALBUM = "Unknown album"
