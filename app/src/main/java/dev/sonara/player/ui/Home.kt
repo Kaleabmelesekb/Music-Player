@@ -70,7 +70,7 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         videos.filter { (positions[it.id] ?: 0L) > 5_000L && it.id !in watched }.take(10)
     }
 
-    LazyColumn(modifier, contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+    LazyColumn(modifier, state = vm.listState("home"), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
         if (continueVideos.isNotEmpty()) {
             item { SectionHeader("Continue watching", action = "Videos", onAction = { vm.selectTab(2) }) }
             item {

@@ -3,6 +3,7 @@
 package dev.sonara.player.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -405,11 +407,39 @@ fun SpeedPanel(speed: Float, onClose: () -> Unit) {
 fun QueuePanel(onClose: () -> Unit) {
     val player = PlayerHub.player
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val titles = remember(ui.queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaMetadata.title?.toString().orEmpty() } }
+    val ids = remember(ui.queueVersion) { (0 until player.mediaItemCount).map { -(player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -2L) - 2 } }
     SidePanel(onClose) {
         PanelTitle("Up next")
         titles.forEachIndexed { i, t ->
-            RadioRow("${i + 1}.  $t", i == ui.currentIndex) { player.seekTo(i, 0L); player.play(); onClose() }
+            val current = i == ui.currentIndex
+            Row(
+                Modifier.fillMaxWidth().clickable { player.seekTo(i, 0L); player.play(); onClose() }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val vid = ids[i]
+                val bmp by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(dev.sonara.player.player.VideoThumbs.cached(vid), vid) {
+                    value = dev.sonara.player.player.VideoThumbs.cached(vid)
+                    if (value == null) value = dev.sonara.player.player.VideoThumbs.load(ctx, vid)
+                }
+                Box(
+                    Modifier.width(112.dp).height(63.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.12f))
+                        .then(if (current) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp)) else Modifier),
+                ) {
+                    bmp?.let { b ->
+                        androidx.compose.foundation.Image(
+                            remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "${i + 1}.  $t", color = if (current) MaterialTheme.colorScheme.primary else Color.White, fontSize = 14.sp,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

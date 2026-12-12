@@ -663,8 +663,9 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     val shown = scrub ?: (position.toFloat() / dur).coerceIn(0f, 1f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 14.sp)
-                        FlatSeekBar(
-                            color = Color(0xFF4DA3FF),
+                        ThinSeekBar(
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.35f),
                             fraction = shown,
                             onChange = { scrub = it },
                             onDone = {

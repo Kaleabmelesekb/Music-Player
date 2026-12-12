@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
@@ -475,11 +476,12 @@ private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, full:
     val song = vm.song(songId)
     var sizeStep by remember { mutableIntStateOf(PlayerHub.store.getInt("lyr_size", 1).coerceIn(0, 3)) }
     var searching by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(PlayerHub.store.getInt("lyr_opts", 1) == 1) }
     val scale = listOf(0.85f, 1f, 1.2f, 1.45f)[sizeStep]
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(vm, songId, positionMs, scale) { searching = true } }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+        if (showOptions) Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -495,6 +497,15 @@ private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, full:
             LyricButton(if (full) "Exit full screen" else "Full screen", onToggleFull) {
                 Icon(if (full) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, Modifier.size(20.dp))
             }
+        }
+        Box(
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (showOptions) "Hide lyric buttons" else "Show lyric buttons") {
+                showOptions = !showOptions
+                PlayerHub.store.putInt("lyr_opts", if (showOptions) 1 else 0)
+            }.padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (showOptions) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp, null, Modifier.size(22.dp))
         }
     }
     if (searching && song != null) {

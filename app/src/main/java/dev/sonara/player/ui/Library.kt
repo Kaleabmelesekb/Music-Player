@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import dev.sonara.player.Route
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import dev.sonara.player.SmartKind
 import dev.sonara.player.data.SongSort
 import dev.sonara.player.player.PlayerHub
@@ -66,7 +68,8 @@ private val TabNames = listOf("Songs", "Albums", "Artists", "Playlists", "Folder
 
 @Composable
 fun LibraryScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
-    val pager = rememberPagerState(pageCount = { TabNames.size })
+    val pager = rememberPagerState(initialPage = vm.libraryPage, pageCount = { TabNames.size })
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { vm.libraryPage = it } }
     val scope = rememberCoroutineScope()
     Column(modifier) {
         Spacer(Modifier.height(4.dp))
@@ -151,7 +154,7 @@ private fun SongsPage(vm: MusicViewModel) {
         if (list.isEmpty()) {
             EmptyState(Icons.Rounded.Schedule, "Nothing here yet", "Songs on this phone show up here.")
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = vm.listState("songs"), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(list, key = { it.id }) { s ->
                 SongRow(
                     s, current = s.id == ui.currentId, playing = ui.isPlaying, favorite = s.id in favs,
@@ -187,7 +190,7 @@ private fun AlbumsPage(vm: MusicViewModel) {
         }
         if (settings.gridAlbums) {
             LazyVerticalGrid(
-                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(),
+                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), state = vm.gridState("albums"),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
             ) {
                 items(albums, key = { it.id to it.title }) { a ->
@@ -195,7 +198,7 @@ private fun AlbumsPage(vm: MusicViewModel) {
                 }
             }
         } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = vm.listState("albums_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(albums, key = { it.id to it.title }) { a ->
                     Row(
                         Modifier
@@ -223,7 +226,7 @@ private fun AlbumsPage(vm: MusicViewModel) {
 @Composable
 private fun ArtistsPage(vm: MusicViewModel) {
     val artists by vm.artists.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = vm.listState("artists"), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(artists, key = { it.name }) { a ->
             Row(
                 Modifier
@@ -287,7 +290,7 @@ private fun PlaylistsPage(vm: MusicViewModel) {
         SmartKind.MostPlayed to Icons.Rounded.TrendingUp,
         SmartKind.RecentlyPlayed to Icons.Rounded.History,
     )
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = vm.listState("playlists"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 smart.chunked(2).forEach { pair ->
@@ -334,7 +337,7 @@ private fun PlaylistsPage(vm: MusicViewModel) {
 @Composable
 private fun FoldersPage(vm: MusicViewModel) {
     val folders by vm.folders.collectAsStateWithLifecycle()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = vm.listState("folders"), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(folders, key = { it.path }) { f ->
             Row(
                 Modifier

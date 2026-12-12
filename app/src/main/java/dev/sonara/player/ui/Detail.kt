@@ -151,7 +151,7 @@ fun DetailScreen(
     val favs by vm.favorites.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(modifier.fillMaxSize(), state = vm.listState("detail:$source:$title:$albumId:$playlistId"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

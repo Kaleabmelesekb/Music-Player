@@ -102,6 +102,45 @@ object SubSearch {
         return out
     }
 
+    // -- Synced lyrics as subtitles (music videos have no film subtitles, but their songs have timed lyrics) -------------
+
+    private val lrcCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun lrcSearch(query: String): List<SubResult> {
+        val hits = kotlinx.coroutines.runBlocking { LyricsFetcher.search(query, "", 0L) }.filter { it.synced }
+        return hits.take(12).map { h ->
+            val id = "lrc:" + (h.title + h.artist + h.durationMs).hashCode()
+            lrcCache[id] = lrcToSrt(h.text)
+            SubResult(id, h.title, h.artist + if (h.album.isNotBlank()) " · ${h.album}" else "", "", "Synced lyrics")
+        }.filter { lrcCache[it.pid].orEmpty().isNotBlank() }
+    }
+
+    /** "[01:23.45] words" lines turned into numbered SRT cues that last until the next line. */
+    fun lrcToSrt(lrc: String): String {
+        val tag = Regex("\\[(\\d+):(\\d+)(?:[.:](\\d+))?]")
+        val lines = ArrayList<Pair<Long, String>>()
+        for (raw in lrc.lines()) {
+            val tags = tag.findAll(raw).toList()
+            if (tags.isEmpty()) continue
+            val text = raw.substring(tags.last().range.last + 1).trim()
+            if (text.isBlank()) continue
+            for (m in tags) {
+                val frac = m.groupValues[3]
+                val ms = if (frac.isEmpty()) 0L else (frac.padEnd(3, '0').take(3)).toLong()
+                lines += (m.groupValues[1].toLong() * 60_000L + m.groupValues[2].toLong() * 1000L + ms) to text
+            }
+        }
+        lines.sortBy { it.first }
+        fun ts(t: Long) = "%02d:%02d:%02d,%03d".format(t / 3_600_000, t / 60_000 % 60, t / 1000 % 60, t % 1000)
+        val sb = StringBuilder()
+        lines.forEachIndexed { i, (start, text) ->
+            val next = lines.getOrNull(i + 1)?.first ?: (start + 5000)
+            val end = minOf(next - 50, start + 8000).coerceAtLeast(start + 800)
+            sb.append(i + 1).append('\n').append(ts(start)).append(" --> ").append(ts(end)).append('\n').append(text).append("\n\n")
+        }
+        return sb.toString()
+    }
+
     // -- SubDL (needs a free key) ------------------------------------------------------------------------------
 
     private fun dlSearch(query: String, lang: String, key: String): List<SubResult> {
@@ -124,6 +163,7 @@ object SubSearch {
         val jobs = buildList<Pair<String, () -> List<SubResult>>> {
             add("Podnapisi" to { podSearch(query, lang) })
             add("OpenSubtitles" to { osSearch(query, lang) })
+            add("Lyrics" to { lrcSearch(query) })
             if (subdlKey.isNotBlank()) add("SubDL" to { dlSearch(query, lang, subdlKey.trim()) })
         }
         val outcomes = kotlinx.coroutines.coroutineScope {
@@ -166,6 +206,10 @@ object SubSearch {
         val kind = pid.substringBefore(':')
         val ref = pid.substringAfter(':')
         when (kind) {
+            "lrc" -> {
+                val srt = lrcCache[pid] ?: error("That lyric file is no longer available, search again")
+                "lyrics.srt" to srt.toByteArray()
+            }
             "os" -> {
                 val raw = get(ref.toHttpUrl(), mapOf("X-User-Agent" to "TemporaryUserAgent"))
                 val text = GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }

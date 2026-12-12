@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -185,7 +186,7 @@ private fun QueueSheet(vm: MusicViewModel) {
                             .padding(start = 24.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Artwork(e.id, e.albumId, Modifier.size(46.dp), size = 128, seed = e.artist)
+                        Artwork(e.id, e.albumId, Modifier.size(56.dp), size = 200, shape = RoundedCornerShape(8.dp), seed = e.artist)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

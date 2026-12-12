@@ -182,11 +182,11 @@ fun CastOverlay(title: String) {
             Spacer(Modifier.height(28.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else cast.positionMs), color = Color.White)
-                FlatSeekBar(
+                ThinSeekBar(
                     fraction = scrub ?: (cast.positionMs.toFloat() / dur).coerceIn(0f, 1f),
                     onChange = { scrub = it },
                     onDone = { scrub?.let { CastHub.seekTo((it * dur).toLong()) }; scrub = null },
-                    color = Color(0xFF4DA3FF),
+                    color = Color.White, trackColor = Color.White.copy(alpha = 0.35f),
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                 )
                 Text(fmtTime(cast.durationMs), color = Color.White)

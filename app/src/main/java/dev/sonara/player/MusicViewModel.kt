@@ -280,6 +280,15 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     var renamePlaylistId by mutableStateOf<Long?>(null)
     var deletePlaylistId by mutableStateOf<Long?>(null)
 
+    /** Scroll positions live here, so a list is where you left it after you open something and come back. */
+    private val listStates = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+    private val gridStates = HashMap<String, androidx.compose.foundation.lazy.grid.LazyGridState>()
+    fun listState(key: String) = listStates.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState() }
+    fun gridState(key: String) = gridStates.getOrPut(key) { androidx.compose.foundation.lazy.grid.LazyGridState() }
+
+    /** The page of the Library (Songs, Albums, ...) that was open. */
+    var libraryPage by mutableIntStateOf(0)
+
     fun go(route: Route) {
         stack.add(route)
     }
