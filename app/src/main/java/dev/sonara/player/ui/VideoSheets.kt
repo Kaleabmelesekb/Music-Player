@@ -525,9 +525,21 @@ fun QuickPanel(items: List<QuickAction>, shortcuts: Boolean, onShortcuts: (Boole
 }
 
 @Composable
-fun CustomisePanel(all: List<QuickAction>, enabled: Set<String>, onToggle: (String) -> Unit, onClose: () -> Unit) {
+fun CustomisePanel(
+    all: List<QuickAction>, enabled: Set<String>, onToggle: (String) -> Unit,
+    topItems: List<Pair<String, String>>, topEnabled: Set<String>, onTopToggle: (String) -> Unit,
+    onClose: () -> Unit,
+) {
     SidePanel(onClose) {
         PanelTitle("Customise items")
+        PanelHeading("Top bar")
+        topItems.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { (k, label) -> CheckRow(label, k in topEnabled, Modifier.weight(1f)) { onTopToggle(k) } }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        PanelHeading("Buttons under the title")
         Text("Pick the buttons shown under the title.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
         all.filter { it.key != "customise" }.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth()) {

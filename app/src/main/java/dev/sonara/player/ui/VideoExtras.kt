@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -77,6 +78,15 @@ class FloatPref(private val key: String, def: Float) {
 
 /** Everything in the player's settings screen. Each one is saved the moment it changes. */
 class VideoPrefs {
+    init {
+        // Settings from the first version of this screen are cleared once, so nothing odd is left switched on.
+        if (!PlayerHub.store.getBool("vp_reset_2", false)) {
+            PlayerHub.store.putInt("vp_touch", 0)
+            PlayerHub.store.putBool("vp_g_dplay", true)
+            PlayerHub.store.putBool("vp_reset_2", true)
+        }
+    }
+
     // style
     val barStyle = IntPref("vp_bar_style", 0) // 0 thin, 1 flat
     val barColor = IntPref("vp_bar_color", 0xFFFFFFFF.toInt())
@@ -88,6 +98,7 @@ class VideoPrefs {
     val clockInBar = BoolPref("vp_clock", false)
     // controls
     val touchAction = IntPref("vp_touch", 0)
+    val lockMode = IntPref("vp_lock", 0) // 0 lock, 1 kids lock, 2 kids lock with touch effects
     val hideEnabled = BoolPref("vp_hide_on", true)
     val hideSecs = FloatPref("vp_hide_secs", 6f)
     val gSeek = BoolPref("vp_g_seek", true)
@@ -163,6 +174,8 @@ fun PlayerSettingsPanel(vp: VideoPrefs, subStyle: SubtitleStyle, onSubtitleText:
                     listOf("Show or hide interface", "Pause or resume", "Show interface + pause", "Show, then pause"),
                     vp.touchAction.v,
                 ) { vp.touchAction.v = it }
+                PanelHeading("Lock mode")
+                ChipRow(listOf("Lock", "Kids lock", "Kids lock + touch effects"), vp.lockMode.v) { vp.lockMode.v = it }
                 PanelHeading("Gestures")
                 CheckRow("Seek position", vp.gSeek.v) { vp.gSeek.v = it }
                 CheckRow("Video zoom and pan (pinch)", vp.gZoom.v) { vp.gZoom.v = it }
@@ -405,6 +418,12 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
                     Text("${eq.levels.getOrElse(i) { 0 } / 100} dB", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.width(52.dp))
                 }
             }
+            PanelHeading("Reverb")
+            if (eq.reverbSupported) {
+                ChipRow(listOf("None", "Small room", "Medium room", "Large room", "Medium hall", "Large hall", "Plate"), eq.reverb) { fx.setReverb(it) }
+            } else {
+                Text("Not on this phone", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+            }
             TextButton(onClick = { fx.reset() }) { Text("Reset") }
         }
     }
@@ -444,3 +463,21 @@ fun BoxScope.ShotToolbar(shot: dev.sonara.player.VideoActivity.Shot?, onShare: (
 
 @Suppress("unused")
 private fun keepBitmapImport(b: Bitmap) = b
+
+// -- kids lock: touches draw a ring -----------------------------------------------------------------------------
+
+class SparkPoint(val id: Long, val at: androidx.compose.ui.geometry.Offset)
+
+@Composable
+fun Spark(at: androidx.compose.ui.geometry.Offset, onDone: () -> Unit) {
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        p.animateTo(1f, androidx.compose.animation.core.tween(650))
+        onDone()
+    }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val k = p.value
+        drawCircle(Color.White.copy(alpha = (1f - k) * 0.85f), radius = 26.dp.toPx() + 90.dp.toPx() * k, center = at, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+        drawCircle(Color(0xFFFFB224).copy(alpha = (1f - k) * 0.6f), radius = 18.dp.toPx() * (1f - k) + 4.dp.toPx(), center = at)
+    }
+}

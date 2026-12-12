@@ -508,6 +508,12 @@ class VideoActivity : ComponentActivity() {
 
     /** Saves the frame on screen to Pictures/Sonara. */
     fun screenshot(view: PlayerView?) {
+        val tv = view?.videoSurfaceView as? android.view.TextureView
+        if (tv != null) {
+            val b = tv.bitmap
+            if (b != null) saveScreenshot(b) else toast("Could not capture this frame")
+            return
+        }
         val sv = view?.videoSurfaceView as? SurfaceView
         if (sv == null || sv.width <= 0 || sv.height <= 0) {
             toast("Nothing to capture yet")

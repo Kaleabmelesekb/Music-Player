@@ -22,6 +22,8 @@ data class EqState(
     val virt: Int = 0,
     val virtSupported: Boolean = false,
     val loudness: Int = 0,
+    val reverb: Int = 0,
+    val reverbSupported: Boolean = false,
 )
 
 /** The equalizer, bass boost, virtualizer and loudness gain on the player's audio session. */
@@ -30,6 +32,8 @@ class Effects(private val store: Store) {
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var loud: LoudnessEnhancer? = null
+    private var reverbFx: android.media.audiofx.PresetReverb? = null
+    private var reverb = store.getInt("eq_reverb", 0)
 
     private val _state = MutableStateFlow(EqState())
     val state: StateFlow<EqState> = _state
@@ -80,7 +84,14 @@ class Effects(private val store: Store) {
         } catch (_: Throwable) {
             loud = null
         }
+        try {
+            reverbFx = android.media.audiofx.PresetReverb(0, session)
+        } catch (_: Throwable) {
+            reverbFx = null
+        }
         _state.value = _state.value.copy(
+            reverb = reverb,
+            reverbSupported = reverbFx != null,
             enabled = enabled,
             preset = preset,
             bass = bass,
@@ -112,6 +123,13 @@ class Effects(private val store: Store) {
             virtualizer?.let {
                 if (it.strengthSupported) it.setStrength(virt.toShort())
                 it.setEnabled(enabled && virt > 0)
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            reverbFx?.let {
+                it.setPreset(reverb.toShort())
+                it.setEnabled(enabled && reverb > 0)
             }
         } catch (_: Throwable) {
         }
@@ -176,6 +194,13 @@ class Effects(private val store: Store) {
         applyAll()
     }
 
+    fun setReverb(preset: Int) {
+        reverb = preset.coerceIn(0, 6)
+        store.putInt("eq_reverb", reverb)
+        _state.value = _state.value.copy(reverb = reverb)
+        applyAll()
+    }
+
     fun setLoudness(mB: Int) {
         loudness = mB.coerceIn(0, 1500)
         store.putInt("eq_loud", loudness)
@@ -196,7 +221,9 @@ class Effects(private val store: Store) {
         store.putInt("eq_bass", 0)
         store.putInt("eq_virt", 0)
         store.putInt("eq_loud", 0)
-        _state.value = s.copy(levels = flat, preset = -1, bass = 0, virt = 0, loudness = 0)
+        reverb = 0
+        store.putInt("eq_reverb", 0)
+        _state.value = s.copy(levels = flat, preset = -1, bass = 0, virt = 0, loudness = 0, reverb = 0)
         applyAll()
     }
 
@@ -206,11 +233,13 @@ class Effects(private val store: Store) {
             bassBoost?.release()
             virtualizer?.release()
             loud?.release()
+            reverbFx?.release()
         } catch (_: Throwable) {
         }
         eq = null
         bassBoost = null
         virtualizer = null
         loud = null
+        reverbFx = null
     }
 }

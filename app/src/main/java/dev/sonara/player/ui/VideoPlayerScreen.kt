@@ -112,6 +112,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -207,6 +209,17 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         )
     }
     var abPanel by remember { mutableStateOf(false) }
+    var enhance by remember { mutableStateOf(PlayerHub.store.getBool("vp_enhance", false)) }
+    val sparks = remember { androidx.compose.runtime.mutableStateListOf<SparkPoint>() }
+    var backAt by remember { mutableLongStateOf(0L) }
+    val topItems = remember {
+        listOf("audio" to "Audio track", "subs" to "Subtitles", "cast" to "Cast", "decoder" to "Hardware acceleration", "enhance" to "Smart Enhance", "pip" to "Popup window", "aspect" to "Zoom / aspect ratio")
+    }
+    var topKeys by remember {
+        mutableStateOf(
+            PlayerHub.store.getString("vp_top", "?").let { if (it == "?") setOf("audio", "subs", "cast", "decoder") else it.split(',').filter { k -> k.isNotBlank() }.toSet() },
+        )
+    }
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
@@ -383,6 +396,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     )
     val tools = listOf(
         QuickAction("settings", "Settings", Icons.Rounded.Settings) { panel = "vsettings" },
+        QuickAction("trim", "Cut a clip", Icons.Rounded.ContentCut) { panel = "trim" },
         QuickAction("delete", "Delete", Icons.Rounded.Delete) { panel = null; activity.deleteCurrent() },
         QuickAction("rename", "Rename", Icons.Rounded.DriveFileRenameOutline) { panel = "rename" },
         QuickAction("lock", "Lock", Icons.Rounded.Lock) { panel = null; locked = true; controls = false; hud = Hud.Message("Locked") },
@@ -401,9 +415,10 @@ fun VideoPlayerScreen(activity: VideoActivity) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The picture. Pinch-zoom and pan are applied to this layer only, so the controls stay put.
+        androidx.compose.runtime.key(enhance) {
         AndroidView(
             factory = { c ->
-                PlayerView(c).apply {
+                (if (enhance) android.view.LayoutInflater.from(c).inflate(dev.sonara.player.R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply {
                     useController = false
                     this.player = PlayerHub.player
                     setKeepContentOnPlayerReset(true)
@@ -413,6 +428,9 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             },
             update = { v ->
                 v.resizeMode = resize
+                (v.videoSurfaceView as? android.view.TextureView)?.let { tv ->
+                    if (enhance) tv.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, enhancePaint) else tv.setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+                }
                 v.subtitleView?.apply {
                     val fg = subStyle.color
                     when (subStyle.background) {
@@ -433,6 +451,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     translationY = panY
                 },
         )
+        }
 
         // Loaded subtitle files are drawn here, which is what makes delay and the same style for every file possible.
         val ext = activity.externalSubs.getOrNull(activity.activeExternal)
@@ -465,9 +484,14 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 .fillMaxSize()
                 .pointerInput(locked, seekStep) {
                     detectTapGestures(
-                        onTap = {
+                        onTap = { tapAt ->
                             fun toggle() { if (player.isPlaying) player.pause() else player.play() }
-                            if (locked) controls = !controls else when (vp.touchAction.v) {
+                            if (locked) {
+                                when (vp.lockMode.v) {
+                                    0 -> controls = !controls
+                                    2 -> sparks.add(SparkPoint(System.nanoTime(), tapAt))
+                                }
+                            } else when (vp.touchAction.v) {
                                 0 -> controls = !controls
                                 1 -> toggle()
                                 2 -> { controls = !controls; toggle() }
@@ -624,7 +648,12 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         HudLayer(hud)
 
         // Locked: only a lock button, shown on tap.
-        AnimatedVisibility(locked && controls && !activity.pipActive, Modifier.align(Alignment.CenterStart), enter = fadeIn(), exit = fadeOut()) {
+        sparks.forEach { sp -> androidx.compose.runtime.key(sp.id) { Spark(sp.at) { sparks.remove(sp) } } }
+        androidx.activity.compose.BackHandler(enabled = locked && vp.lockMode.v != 0) {
+            val now = System.currentTimeMillis()
+            if (now - backAt < 2000) { locked = false; hud = Hud.Message("Unlocked") } else { backAt = now; hud = Hud.Message("Press back again to unlock") }
+        }
+        AnimatedVisibility(locked && controls && vp.lockMode.v == 0 && !activity.pipActive, Modifier.align(Alignment.CenterStart), enter = fadeIn(), exit = fadeOut()) {
             IconButton(
                 onClick = { locked = false; hud = Hud.Message("Unlocked") },
                 modifier = Modifier.padding(start = 28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
@@ -653,14 +682,21 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                                 color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp),
                             )
                         }
-                        IconButton(onClick = { open("audio") }) { Icon(Icons.Rounded.MusicNote, "Audio track", tint = Color.White) }
-                        IconButton(onClick = { open("subs") }) {
+                        if ("enhance" in topKeys) IconButton(onClick = {
+                            enhance = !enhance
+                            PlayerHub.store.putBool("vp_enhance", enhance)
+                            hud = Hud.Message(if (enhance) "Smart Enhance enabled" else "Smart Enhance disabled")
+                        }) { Icon(Icons.Rounded.AutoAwesome, "Smart Enhance", tint = if (enhance) MaterialTheme.colorScheme.primary else Color.White) }
+                        if ("pip" in topKeys) IconButton(onClick = { activity.enterPip() }) { Icon(Icons.Rounded.PictureInPictureAlt, "Popup window", tint = Color.White) }
+                        if ("aspect" in topKeys) IconButton(onClick = { open("aspect") }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White) }
+                        if ("audio" in topKeys) IconButton(onClick = { open("audio") }) { Icon(Icons.Rounded.MusicNote, "Audio track", tint = Color.White) }
+                        if ("subs" in topKeys) IconButton(onClick = { open("subs") }) {
                             Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = if (activity.activeExternal >= 0) MaterialTheme.colorScheme.primary else Color.White)
                         }
-                        if (CastHub.state.collectAsStateWithLifecycle().value.available) {
+                        if ("cast" in topKeys && CastHub.state.collectAsStateWithLifecycle().value.available) {
                             IconButton(onClick = { open("cast") }) { Icon(Icons.Rounded.Cast, "Cast", tint = Color.White) }
                         }
-                        Text(
+                        if ("decoder" in topKeys) Text(
                             when (decoder) { 0 -> "HW"; 1 -> "HW+"; else -> "SW" },
                             color = Color.White.copy(alpha = 0.9f), fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open("decoder") }.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -766,7 +802,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                             }
                         }
                         Row(Modifier.align(Alignment.CenterEnd)) {
-                            IconButton(onClick = { open("aspect") }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                            if ("aspect" !in topKeys) IconButton(onClick = { open("aspect") }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White, modifier = Modifier.size(28.dp)) }
                             IconButton(onClick = { open("queue") }) { Icon(Icons.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(30.dp)) }
                         }
                     }
@@ -815,6 +851,11 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             "quick" -> QuickPanel(quick, shortcuts, onShortcuts = { shortcuts = it; PlayerHub.store.putBool("vp_shortcuts", it) }) { panel = null }
             "customise" -> CustomisePanel(
                 actions, enabledKeys,
+                topItems = topItems, topEnabled = topKeys,
+                onTopToggle = { k ->
+                    topKeys = if (k in topKeys) topKeys - k else topKeys + k
+                    PlayerHub.store.putString("vp_top", topKeys.joinToString(","))
+                },
                 onToggle = { k ->
                     enabledKeys = if (k in enabledKeys) enabledKeys - k else enabledKeys + k
                     PlayerHub.store.putString("vp_actions", enabledKeys.joinToString(","))
@@ -824,6 +865,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             "more" -> MorePanel(tools) { panel = null }
             "info" -> VideoInfoDialog(activity, duration) { panel = null }
             "sleep" -> SleepKeypadDialog { panel = null }
+            "trim" -> TrimDialog(position, duration) { panel = null }
             "jump" -> JumpDialog(duration, onJump = { panel = null; player.seekTo(it) }, onClose = { panel = null })
             "decoder" -> DecoderDialog(onClose = { panel = null }, onChanged = { decoder = it })
             "rename" -> RenameDialog(
@@ -907,3 +949,12 @@ private fun HudPill(text: String, modifier: Modifier) {
 
 @Suppress("unused")
 private fun isLandscape(c: Configuration) = c.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+/** A little more colour and contrast, the closest a plain video surface gets to MX's Smart Enhance. */
+private val enhancePaint: android.graphics.Paint by lazy {
+    val sat = android.graphics.ColorMatrix().apply { setSaturation(1.22f) }
+    val c = 1.1f
+    val t = (1f - c) * 128f
+    sat.postConcat(android.graphics.ColorMatrix(floatArrayOf(c, 0f, 0f, 0f, t, 0f, c, 0f, 0f, t, 0f, 0f, c, 0f, t, 0f, 0f, 0f, 1f, 0f)))
+    android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(sat) }
+}

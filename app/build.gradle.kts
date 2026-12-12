@@ -66,6 +66,8 @@ dependencies {
     implementation("androidx.media3:media3-session:1.7.1")
     implementation("androidx.media3:media3-common:1.7.1")
     implementation("androidx.media3:media3-ui:1.7.1")
+    // Cutting a clip out of a video.
+    implementation("androidx.media3:media3-transformer:1.7.1")
     // Streams from a link (HLS and DASH are the common ones).
     implementation("androidx.media3:media3-exoplayer-hls:1.7.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.7.1")
