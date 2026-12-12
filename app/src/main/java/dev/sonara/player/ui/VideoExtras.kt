@@ -125,7 +125,7 @@ private fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRan
             Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Text(shown, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
         }
-        Slider(value = value, onValueChange = onChange, valueRange = range)
+        ThinSlider(value = value, onValueChange = onChange, valueRange = range)
     }
 }
 
@@ -394,11 +394,11 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
                 }
             }
             Text("Bass boost  ${eq.bass / 10}%" + if (!eq.bassSupported) "  (not on this phone)" else "", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
-            Slider(value = eq.bass / 10f, onValueChange = { fx.setBass((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.bassSupported)
+            ThinSlider(value = eq.bass / 10f, onValueChange = { fx.setBass((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.bassSupported)
             Text("Virtualizer  ${eq.virt / 10}%" + if (!eq.virtSupported) "  (not on this phone)" else "", color = Color.White, fontSize = 15.sp)
-            Slider(value = eq.virt / 10f, onValueChange = { fx.setVirtualizer((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.virtSupported)
+            ThinSlider(value = eq.virt / 10f, onValueChange = { fx.setVirtualizer((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.virtSupported)
             Text("Loudness boost  ${(eq.loudness / 15f).roundToInt()}%", color = Color.White, fontSize = 15.sp)
-            Slider(value = eq.loudness / 15f, onValueChange = { fx.setLoudness((it * 15).roundToInt()) }, valueRange = 0f..100f)
+            ThinSlider(value = eq.loudness / 15f, onValueChange = { fx.setLoudness((it * 15).roundToInt()) }, valueRange = 0f..100f)
         } else {
             if (eq.presets.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -409,7 +409,7 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
             eq.freqsHz.forEachIndexed { i, hz ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (hz >= 1000) "${hz / 1000}k" else "$hz", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(40.dp))
-                    Slider(
+                    ThinSlider(
                         value = eq.levels.getOrElse(i) { 0 }.toFloat(),
                         onValueChange = { fx.setBand(i, it.roundToInt()) },
                         valueRange = eq.minLevel.toFloat()..eq.maxLevel.toFloat(),

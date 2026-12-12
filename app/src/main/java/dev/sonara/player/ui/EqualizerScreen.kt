@@ -126,7 +126,7 @@ fun EqualizerScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             Column(Modifier.padding(16.dp)) {
                 Text("Playback speed", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Slider(
+                    ThinSlider(
                         value = ui.speed, onValueChange = { PlayerHub.setSpeedPitch(snap(it), ui.pitch) },
                         valueRange = 0.5f..2f, modifier = Modifier.weight(1f),
                     )
@@ -134,7 +134,7 @@ fun EqualizerScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 }
                 Text("Pitch", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Slider(
+                    ThinSlider(
                         value = ui.pitch, onValueChange = { PlayerHub.setSpeedPitch(ui.speed, snap(it)) },
                         valueRange = 0.5f..2f, modifier = Modifier.weight(1f),
                     )
@@ -164,7 +164,7 @@ private fun EffectSlider(label: String, value: Float, range: ClosedFloatingPoint
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Slider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range, enabled = supported)
+        ThinSlider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range, enabled = supported)
     }
 }
 
@@ -172,8 +172,8 @@ private fun EffectSlider(label: String, value: Float, range: ClosedFloatingPoint
 @Composable
 private fun BandSlider(level: Int, min: Int, max: Int, label: String, enabled: Boolean, onChange: (Int) -> Unit) {
     val track = MaterialTheme.colorScheme.surfaceVariant
-    val fill = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val thumb = if (enabled) Color.White else MaterialTheme.colorScheme.outline
+    val fill = if (enabled) SliderBlue else MaterialTheme.colorScheme.outline
+    val thumb = fill
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
         Text("${if (level > 0) "+" else ""}${level / 100}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Canvas(
@@ -206,14 +206,13 @@ private fun BandSlider(level: Int, min: Int, max: Int, label: String, enabled: B
             val frac = ((level - min).toFloat() / (max - min).toFloat()).coerceIn(0f, 1f)
             val y = pad + h * (1f - frac)
             val zeroY = pad + h * (1f - (0 - min).toFloat() / (max - min).toFloat())
-            drawLine(track, Offset(cx, pad), Offset(cx, pad + h), strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(fill, Offset(cx, zeroY), Offset(cx, y), strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(track, Offset(cx, pad), Offset(cx, pad + h), strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(fill, Offset(cx, zeroY), Offset(cx, y), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             drawRoundRect(
                 track, topLeft = Offset(cx - 9.dp.toPx(), zeroY - 1.dp.toPx()), size = Size(18.dp.toPx(), 2.dp.toPx()),
                 cornerRadius = CornerRadius(1f, 1f),
             )
-            drawCircle(thumb, radius = 11.dp.toPx(), center = Offset(cx, y))
-            drawCircle(fill, radius = 6.dp.toPx(), center = Offset(cx, y))
+            drawCircle(thumb, radius = 6.dp.toPx(), center = Offset(cx, y))
         }
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

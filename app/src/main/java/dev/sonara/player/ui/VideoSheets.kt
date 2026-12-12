@@ -347,9 +347,9 @@ fun SubtitleStylePanel(style: SubtitleStyle, onBack: () -> Unit) {
     SidePanel(back) {
         PanelTitle("Customization", back)
         Text("Size  ${(style.size * 100).roundToInt()}%", color = Color.White, fontSize = 15.sp)
-        Slider(value = style.size, onValueChange = { style.size = (it * 20).roundToInt() / 20f }, valueRange = 0.6f..2.2f)
+        ThinSlider(value = style.size, onValueChange = { style.size = (it * 20).roundToInt() / 20f }, valueRange = 0.6f..2.2f)
         Text("Height from the bottom  ${(style.bottom * 100).roundToInt()}%", color = Color.White, fontSize = 15.sp)
-        Slider(value = style.bottom, onValueChange = { style.bottom = (it * 100).roundToInt() / 100f }, valueRange = 0f..0.4f)
+        ThinSlider(value = style.bottom, onValueChange = { style.bottom = (it * 100).roundToInt() / 100f }, valueRange = 0f..0.4f)
         Text("Colour", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             SubtitleStyle.Colors.forEach { c ->
@@ -388,7 +388,7 @@ fun SpeedPanel(speed: Float, onClose: () -> Unit) {
         Text(speedText(speed), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { player.setPlaybackSpeed((speed - 0.05f).coerceAtLeast(0.25f)) }) { Text("−0.05") }
-            Slider(
+            ThinSlider(
                 value = speed, onValueChange = { player.setPlaybackSpeed((it * 20).roundToInt() / 20f) },
                 valueRange = 0.25f..4f, modifier = Modifier.weight(1f),
             )
@@ -474,7 +474,7 @@ fun EqualizerPanel(onClose: () -> Unit) {
             eq.freqsHz.forEachIndexed { i, hz ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (hz >= 1000) "${hz / 1000}k" else "$hz", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(40.dp))
-                    Slider(
+                    ThinSlider(
                         value = eq.levels.getOrElse(i) { 0 }.toFloat(),
                         onValueChange = { fx.setBand(i, it.roundToInt()) },
                         valueRange = eq.minLevel.toFloat()..eq.maxLevel.toFloat(),
@@ -498,11 +498,11 @@ fun AudioEffectPanel(onClose: () -> Unit) {
         } else {
             ToggleRow("Effects on", eq.enabled) { fx.setEnabled(it) }
             Text("Bass boost  ${eq.bass / 10}%" + if (!eq.bassSupported) "  (not on this phone)" else "", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
-            Slider(value = eq.bass / 10f, onValueChange = { fx.setBass((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.bassSupported)
+            ThinSlider(value = eq.bass / 10f, onValueChange = { fx.setBass((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.bassSupported)
             Text("Virtualizer  ${eq.virt / 10}%" + if (!eq.virtSupported) "  (not on this phone)" else "", color = Color.White, fontSize = 15.sp)
-            Slider(value = eq.virt / 10f, onValueChange = { fx.setVirtualizer((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.virtSupported)
+            ThinSlider(value = eq.virt / 10f, onValueChange = { fx.setVirtualizer((it * 10).roundToInt()) }, valueRange = 0f..100f, enabled = eq.virtSupported)
             Text("Loudness boost  ${(eq.loudness / 15f).roundToInt()}%", color = Color.White, fontSize = 15.sp)
-            Slider(value = eq.loudness / 15f, onValueChange = { fx.setLoudness((it * 15).roundToInt()) }, valueRange = 0f..100f)
+            ThinSlider(value = eq.loudness / 15f, onValueChange = { fx.setLoudness((it * 15).roundToInt()) }, valueRange = 0f..100f)
         }
     }
 }

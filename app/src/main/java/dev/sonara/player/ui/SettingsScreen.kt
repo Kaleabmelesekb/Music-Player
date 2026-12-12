@@ -203,7 +203,7 @@ fun BounceControl(vm: MusicViewModel) {
             if (s.bounce == 0) "Beat bounce  off" else "Beat bounce  ${s.bounce}%",
             style = MaterialTheme.typography.bodyLarge,
         )
-        Slider(value = s.bounce / 100f, onValueChange = { v -> vm.updateSettings { it.copy(bounce = (v * 100).roundToInt()) } })
+        ThinSlider(value = s.bounce / 100f, onValueChange = { v -> vm.updateSettings { it.copy(bounce = (v * 100).roundToInt()) } })
         Text(
             "The cover on Now Playing swells with the kick and low bass. Needs the microphone permission, because Android only lets apps read the sound that way.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -112,7 +112,8 @@ fun TrimDialog(positionMs: Long, durationMs: Long, onClose: () -> Unit) {
                         Text("${fmtTime(from)}", modifier = Modifier.weight(1f))
                         Text("${fmtTime(to)}  (${fmtTime(to - from)} long)")
                     }
-                    RangeSlider(value = range, onValueChange = { if (working == null) range = it }, valueRange = 0f..1f)
+                    RangeSlider(value = range, onValueChange = { if (working == null) range = it }, valueRange = 0f..1f,
+                        colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = SliderBlue, activeTrackColor = SliderBlue))
                     Row {
                         TextButton(onClick = { if (working == null && positionMs < to) range = (positionMs.toFloat() / durationMs)..range.endInclusive }) { Text("Start = now") }
                         TextButton(onClick = { if (working == null && positionMs > from) range = range.start..(positionMs.toFloat() / durationMs) }) { Text("End = now") }
