@@ -225,7 +225,7 @@ private class KickDetector {
         while (frame < frames) {
             var sum = 0.0
             for (c in 0 until channels) {
-                sum += if (float) buf.getFloat() else buf.getShort() / 32768.0
+                sum += if (float) buf.getFloat().toDouble() else buf.getShort() / 32768.0
             }
             val x = sum / channels
             val low = lp2.run(lp1.run(x))
