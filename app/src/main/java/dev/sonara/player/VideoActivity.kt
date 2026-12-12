@@ -77,6 +77,8 @@ class VideoActivity : ComponentActivity() {
     /** True while the video floats in its small picture-in-picture window. */
     var pipActive by mutableStateOf(false)
 
+        private set
+
     /** The last screenshot, shown for a few seconds with share and delete. */
     class Shot(val uri: Uri, val bmp: Bitmap)
 
@@ -98,7 +100,6 @@ class VideoActivity : ComponentActivity() {
         lastShot = null
         toast("Screenshot deleted")
     }
-        private set
 
     /** Something went wrong with the current video. Shown on the picture, cleared on the next one. */
     var errorText by mutableStateOf<String?>(null)
