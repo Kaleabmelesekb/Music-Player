@@ -53,17 +53,19 @@ object NetConn {
             )
         }
 
-        override fun lookup(hostname: String): List<InetAddress> = try {
-            okhttp3.Dns.SYSTEM.lookup(hostname)
-        } catch (first: java.net.UnknownHostException) {
-            for (r in resolvers) {
-                try {
-                    val found = r.lookup(hostname)
-                    if (found.isNotEmpty()) return found
-                } catch (_: Exception) {
+        override fun lookup(hostname: String): List<InetAddress> {
+            try {
+                return okhttp3.Dns.SYSTEM.lookup(hostname)
+            } catch (first: java.net.UnknownHostException) {
+                for (r in resolvers) {
+                    try {
+                        val found = r.lookup(hostname)
+                        if (found.isNotEmpty()) return found
+                    } catch (_: Exception) {
+                    }
                 }
+                throw first
             }
-            throw first
         }
     }
 
