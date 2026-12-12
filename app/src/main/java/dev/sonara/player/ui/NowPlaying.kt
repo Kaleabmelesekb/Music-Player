@@ -389,7 +389,9 @@ private fun SeekBar(durationMs: Long, positionMs: Long, accent: Color) {
     var dragValue by remember { mutableFloatStateOf(0f) }
     val dur = durationMs.coerceAtLeast(1L)
     val shown = if (dragging) dragValue else (positionMs.toFloat() / dur).coerceIn(0f, 1f)
-    Column(Modifier.fillMaxWidth()) {
+    // Same bar as the video player: time, flat bar, length, on one line.
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(fmtTime(if (dragging) (dragValue * dur).toLong() else positionMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
         FlatSeekBar(
             fraction = shown,
             onChange = { dragging = true; dragValue = it },
@@ -397,13 +399,10 @@ private fun SeekBar(durationMs: Long, positionMs: Long, accent: Color) {
                 PlayerHub.seekTo((dragValue * dur).toLong())
                 dragging = false
             },
-            color = accent,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            color = Color(0xFF4DA3FF),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(fmtTime(if (dragging) (dragValue * dur).toLong() else positionMs), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
-            Text(fmtTime(durationMs), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
-        }
+        Text(fmtTime(durationMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
     }
 }
 

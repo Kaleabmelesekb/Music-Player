@@ -13,6 +13,7 @@ import jcifs.smb.SmbFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -37,7 +38,36 @@ object NetConn {
     private val smbContexts = HashMap<String, CIFSContext>()
     private val sftpSessions = HashMap<String, Session>()
 
-    val http: OkHttpClient = OkHttpClient.Builder()
+    /**
+     * Names are looked up the normal way first. If the phone's network cannot resolve one (some providers block sites at
+     * the DNS level), they are looked up over HTTPS through Cloudflare, then Google, instead.
+     */
+    private val fallbackDns = object : okhttp3.Dns {
+        private val boot = OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(6, TimeUnit.SECONDS).build()
+        private val resolvers by lazy {
+            listOf(
+                okhttp3.dnsoverhttps.DnsOverHttps.Builder().client(boot).url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+                    .bootstrapDnsHosts(InetAddress.getByName("1.1.1.1"), InetAddress.getByName("1.0.0.1")).includeIPv6(false).build(),
+                okhttp3.dnsoverhttps.DnsOverHttps.Builder().client(boot).url("https://dns.google/dns-query".toHttpUrl())
+                    .bootstrapDnsHosts(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("8.8.4.4")).includeIPv6(false).build(),
+            )
+        }
+
+        override fun lookup(hostname: String): List<InetAddress> = try {
+            okhttp3.Dns.SYSTEM.lookup(hostname)
+        } catch (first: java.net.UnknownHostException) {
+            for (r in resolvers) {
+                try {
+                    val found = r.lookup(hostname)
+                    if (found.isNotEmpty()) return found
+                } catch (_: Exception) {
+                }
+            }
+            throw first
+        }
+    }
+
+    val http: OkHttpClient = OkHttpClient.Builder().dns(fallbackDns)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
 
     @Synchronized

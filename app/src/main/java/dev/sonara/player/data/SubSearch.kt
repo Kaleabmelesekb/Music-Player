@@ -23,10 +23,25 @@ object SubSearch {
         return noExt.replace('.', ' ').replace('_', ' ').replace(tagWords, "").replace(Regex("\\s+"), " ").trim()
     }
 
+    private val hosts = listOf("www.podnapisi.net", "podnapisi.net")
+
+    /** Runs a request against each address of the service in turn, so one that cannot be reached does not end the search. */
+    private fun <T> viaHosts(path: String, params: Map<String, String>, read: (okhttp3.Response) -> T): T {
+        var last: Exception? = null
+        for (h in hosts) {
+            try {
+                val b = okhttp3.HttpUrl.Builder().scheme("https").host(h).addPathSegments(path)
+                params.forEach { (k, v) -> b.addQueryParameter(k, v) }
+                return NetConn.http.newCall(Request.Builder().url(b.build()).header("User-Agent", "Sonara/1.0").build()).execute().use(read)
+            } catch (e: java.io.IOException) {
+                last = e
+            }
+        }
+        throw java.io.IOException("Could not reach podnapisi.net from this network. It may be blocked by your provider; try another network, or set Private DNS in Android settings to dns.google.", last)
+    }
+
     suspend fun search(query: String, lang: String): List<SubResult> = withContext(Dispatchers.IO) {
-        val url = okhttp3.HttpUrl.Builder().scheme("https").host("www.podnapisi.net").addPathSegments("subtitles/search/old")
-            .addQueryParameter("sXML", "1").addQueryParameter("sK", query).addQueryParameter("sL", lang).build()
-        val xml = NetConn.http.newCall(Request.Builder().url(url).header("User-Agent", "Sonara/1.0").build()).execute().use { r ->
+        val xml = viaHosts("subtitles/search/old", mapOf("sXML" to "1", "sK" to query, "sL" to lang)) { r ->
             if (!r.isSuccessful) error("The subtitle service answered ${r.code}")
             r.body?.string().orEmpty()
         }
@@ -48,9 +63,7 @@ object SubSearch {
 
     /** Downloads one result and returns the subtitle file inside its zip, as a name and bytes. */
     suspend fun download(pid: String): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
-        val url = okhttp3.HttpUrl.Builder().scheme("https").host("www.podnapisi.net").addPathSegments("subtitles/$pid/download")
-            .addQueryParameter("container", "zip").build()
-        val bytes = NetConn.http.newCall(Request.Builder().url(url).header("User-Agent", "Sonara/1.0").build()).execute().use { r ->
+        val bytes = viaHosts("subtitles/$pid/download", mapOf("container" to "zip")) { r ->
             if (!r.isSuccessful) error("The subtitle service answered ${r.code}")
             r.body?.bytes() ?: ByteArray(0)
         }

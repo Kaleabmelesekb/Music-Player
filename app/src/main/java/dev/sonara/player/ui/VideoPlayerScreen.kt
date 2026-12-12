@@ -67,6 +67,10 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
@@ -182,6 +186,11 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var controls by remember { mutableStateOf(true) }
+    var actionsOpen by remember { mutableStateOf(false) }
+    var touch by remember { mutableIntStateOf(0) }
+    var flash by remember { mutableStateOf(false) }
+    val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val shotScope = androidx.compose.runtime.rememberCoroutineScope()
     var locked by remember { mutableStateOf(false) }
     var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -197,7 +206,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     val viewRef = remember { arrayOfNulls<PlayerView>(1) }
     val allKeys = remember { listOf("night", "customise", "shuffle", "mute", "sleep", "ab", "effect", "eq", "speed", "shot", "bg", "rotate", "loop", "mirror", "flip", "pip", "bookmark", "skip", "jump") }
     var enabledKeys by remember {
-        mutableStateOf(PlayerHub.store.getString("vp_actions", "").split(',').filter { it.isNotBlank() }.toSet().ifEmpty { allKeys.toSet() })
+        mutableStateOf(PlayerHub.store.getString("vp_actions", "").split(',').filter { it.isNotBlank() }.toSet().ifEmpty { setOf("sleep", "speed", "eq", "shot", "bg", "rotate") })
     }
     var scrub by remember { mutableStateOf<Float?>(null) }
     var boosted by remember { mutableStateOf(false) }
@@ -239,9 +248,10 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             delay(20_000)
         }
     }
-    LaunchedEffect(controls, ui.isPlaying, panel, scrub) {
-        if (controls && ui.isPlaying && panel == null && scrub == null) {
-            delay(3500)
+    // The controls stay up while you are choosing: any tap or scroll on them restarts the wait, and an opened list stays.
+    LaunchedEffect(controls, ui.isPlaying, panel, scrub, touch, actionsOpen, rowState.isScrollInProgress) {
+        if (controls && ui.isPlaying && panel == null && scrub == null && !actionsOpen && !rowState.isScrollInProgress) {
+            delay(6000)
             controls = false
         }
     }
@@ -309,7 +319,18 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         QuickAction("effect", "Audio Effect", Icons.Rounded.GraphicEq) { open("fx") },
         QuickAction("eq", "Equalizer", Icons.Rounded.Tune) { open("eq") },
         QuickAction("speed", "Speed", Icons.Rounded.Speed, abs(ui.speed - 1f) > 0.01f, speedLabel(ui.speed).uppercase()) { open("speed") },
-        QuickAction("shot", "Screenshot", Icons.Rounded.CameraAlt) { activity.screenshot(viewRef[0]) },
+        QuickAction("shot", "Screenshot", Icons.Rounded.CameraAlt) {
+            // Clear the controls so the picture is what you see, then take the frame and flash to confirm.
+            controls = false
+            actionsOpen = false
+            shotScope.launch {
+                delay(180)
+                activity.screenshot(viewRef[0])
+                flash = true
+                delay(70)
+                flash = false
+            }
+        },
         QuickAction("bg", "Background Play", Icons.Rounded.Headphones, activity.backgroundPlay) {
             activity.backgroundPlay = !activity.backgroundPlay
             hud = Hud.Message(if (activity.backgroundPlay) "Sound keeps playing when you leave" else "Background play off")
@@ -602,15 +623,30 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                         IconButton(onClick = { open("more") }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
                     }
                     if (shortcuts) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 6.dp),
-                        ) {
-                            items(actions.filter { it.key in enabledKeys || it.key == "customise" }, key = { it.key }) { a ->
-                                CircleAction(a, Modifier.width(74.dp))
+                        val tick: (QuickAction) -> QuickAction = { a -> QuickAction(a.key, a.label, a.icon, a.active, a.text) { touch++; a.onClick() } }
+                        if (actionsOpen) {
+                            // "More" opens the whole list, wrapped, so nothing is off to the side.
+                            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                            androidx.compose.foundation.layout.FlowRow(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                actions.forEach { a -> CircleAction(tick(a), Modifier.width(74.dp)) }
+                                CircleAction(QuickAction("less", "Less", Icons.Rounded.ExpandLess) { actionsOpen = false }, Modifier.width(74.dp))
                             }
-                            item { CircleAction(QuickAction("more", "More", Icons.Rounded.ChevronRight) { open("quick") }, Modifier.width(74.dp)) }
+                        } else {
+                            LazyRow(
+                                state = rowState,
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 6.dp),
+                            ) {
+                                items(actions.filter { it.key in enabledKeys && it.key != "customise" }, key = { it.key }) { a ->
+                                    CircleAction(tick(a), Modifier.width(74.dp))
+                                }
+                                item { CircleAction(QuickAction("more", "More", Icons.Rounded.ExpandMore) { touch++; actionsOpen = true }, Modifier.width(74.dp)) }
+                            }
                         }
                     }
                 }
@@ -679,6 +715,10 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                     }
                 }
             }
+        }
+
+        AnimatedVisibility(flash, enter = fadeIn(tween(30)), exit = fadeOut(tween(260))) {
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.55f)))
         }
 
         CastOverlay(ui.title)

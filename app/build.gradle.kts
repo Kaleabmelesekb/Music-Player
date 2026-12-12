@@ -79,6 +79,7 @@ dependencies {
     implementation("commons-net:commons-net:3.11.1")
     implementation("com.github.mwiede:jsch:0.2.21")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 
     // Casting to a Chromecast or a TV: the phone serves the file over Wi-Fi.
     implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
