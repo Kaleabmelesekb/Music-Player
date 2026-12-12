@@ -73,6 +73,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,28 +149,31 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         if (ok && wantSpectrum) vm.updateSettings { it.copy(showVisualizer = true) }
     }
     val spectrumOn = settings.showVisualizer && micGranted
-    val bounceOn = settings.bounce > 0 && micGranted
-    // The beat bounce listens to the same audio tap as the spectrum, so it asks for the microphone once.
-    LaunchedEffect(Unit) {
-        if (settings.bounce > 0 && !micGranted && !PlayerHub.store.getBool("mic_asked", false)) {
-            PlayerHub.store.putBool("mic_asked", true)
-            wantSpectrum = false
-            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-    LaunchedEffect(spectrumOn || bounceOn, ui.audioSession) {
-        if ((spectrumOn || bounceOn) && ui.audioSession > 0) PlayerHub.visualizer.start(ui.audioSession) else PlayerHub.visualizer.stop()
+    val bounceOn = settings.bounce > 0
+    LaunchedEffect(spectrumOn, ui.audioSession) {
+        if (spectrumOn && ui.audioSession > 0) PlayerHub.visualizer.start(ui.audioSession) else PlayerHub.visualizer.stop()
     }
     // The cover pops on each kick: a quick swell, then a smooth fall back. Nothing moves between hits.
     val bassEnv = remember { Animatable(0f) }
+    val popScope = rememberCoroutineScope()
+    DisposableEffect(bounceOn) {
+        PlayerHub.beatTapOn(bounceOn)
+        onDispose { PlayerHub.beatTapOn(false) }
+    }
     LaunchedEffect(bounceOn) {
-        if (bounceOn) {
-            PlayerHub.visualizer.kicks.collectLatest { strength ->
-                bassEnv.animateTo(strength, tween(55, easing = LinearOutSlowInEasing))
-                bassEnv.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
-            }
-        } else {
+        if (!bounceOn) {
             bassEnv.animateTo(0f)
+            return@LaunchedEffect
+        }
+        var pop: kotlinx.coroutines.Job? = null
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { }
+            val beat = dev.sonara.player.player.BeatTap.poll() ?: continue
+            pop?.cancel()
+            pop = popScope.launch {
+                bassEnv.animateTo(beat.strength, tween(45, easing = LinearOutSlowInEasing))
+                bassEnv.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
+            }
         }
     }
 

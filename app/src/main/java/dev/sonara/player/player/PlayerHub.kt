@@ -15,7 +15,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -198,6 +197,11 @@ object PlayerHub {
         }
     }
 
+    /** Turns the kick detector on or off. It only listens while the beat bounce is on screen. */
+    fun beatTapOn(on: Boolean) {
+        BeatTap.enabled = on
+    }
+
     fun setDecoderMode(mode: Int) {
         decoderMode = mode.coerceIn(0, 2)
         softwareFallback = false
@@ -277,7 +281,7 @@ object PlayerHub {
         // cannot play (AC3, E-AC3, DTS, TrueHD, and so on), the most common reason a video plays without audio.
         decoderMode = store.getInt("decoder", 1)
         softwareAudio = store.getBool("sw_audio", false)
-        val renderers = NextRenderersFactory(appContext)
+        val renderers = SonaraRenderersFactory(appContext)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setMediaCodecSelector(codecSelector)
             .setEnableDecoderFallback(true)

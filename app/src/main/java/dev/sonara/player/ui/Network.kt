@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -260,7 +261,7 @@ private fun AddServerDialog(onDismiss: () -> Unit, onSave: (NetSource) -> Unit) 
         title = { Text("Add a server") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.verticalScroll(rememberScrollState()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(NetType.SMB, NetType.FTP, NetType.SFTP, NetType.WEBDAV).forEach { t ->
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.label.substringBefore(" (").let { if (t == NetType.SMB) "SMB" else it }, maxLines = 1, softWrap = false) })
                     }
