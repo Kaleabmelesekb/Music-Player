@@ -110,6 +110,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -182,17 +184,29 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     val ctx = LocalContext.current
     val config = LocalConfiguration.current
     val compact = config.screenWidthDp < 520
+    val vp = remember { VideoPrefs() }
 
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
-    var controls by remember { mutableStateOf(true) }
+    var controls by remember { mutableStateOf(vp.showAtStart.v) }
     var actionsOpen by remember { mutableStateOf(false) }
     var touch by remember { mutableIntStateOf(0) }
     var flash by remember { mutableStateOf(false) }
     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
     val shotScope = androidx.compose.runtime.rememberCoroutineScope()
     var locked by remember { mutableStateOf(false) }
-    var resize by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var aspectAll by remember { mutableStateOf(PlayerHub.store.getBool("vp_aspect_apply", false)) }
+    var aspectMode by remember { mutableStateOf(if (aspectAll) PlayerHub.store.getString("vp_aspect_all", "fit").ifBlank { "fit" } else "fit") }
+    var resize by remember {
+        mutableIntStateOf(
+            when (aspectMode) {
+                "fit" -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                "crop" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            },
+        )
+    }
+    var abPanel by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
@@ -214,7 +228,6 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     var abA by remember { mutableStateOf<Long?>(null) }
     var abB by remember { mutableStateOf<Long?>(null) }
     var night by remember { mutableStateOf(false) }
-    var showRemaining by remember { mutableStateOf(false) }
     var clock by remember { mutableStateOf("") }
     var battery by remember { mutableIntStateOf(-1) }
     val subStyle = remember { SubtitleStyle.load() }
@@ -250,9 +263,16 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     }
     // The controls stay up while you are choosing: any tap or scroll on them restarts the wait, and an opened list stays.
     LaunchedEffect(controls, ui.isPlaying, panel, scrub, touch, actionsOpen, rowState.isScrollInProgress) {
-        if (controls && ui.isPlaying && panel == null && scrub == null && !actionsOpen && !rowState.isScrollInProgress) {
-            delay(6000)
+        if (vp.hideEnabled.v && controls && ui.isPlaying && panel == null && scrub == null && !actionsOpen && !rowState.isScrollInProgress) {
+            delay((vp.hideSecs.v * 1000).toLong())
             controls = false
+        }
+    }
+    LaunchedEffect(vp.orientation.v) {
+        when (vp.orientation.v) {
+            1 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            2 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            3 -> activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
     }
     LaunchedEffect(hud) {
@@ -288,21 +308,25 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         }
     }
 
-    fun cycleAspect() {
+    fun pickAspect(id: String) {
         zoom = 1f; panX = 0f; panY = 0f
-        resize = when (resize) {
-            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        aspectMode = id
+        resize = when (id) {
+            "fit" -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            "crop" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FILL
         }
-        hud = Hud.Message(
-            when (resize) {
-                AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Crop to fill"
-                AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch"
-                else -> "Fit to screen"
-            }
-        )
+        if (aspectAll) PlayerHub.store.putString("vp_aspect_all", id)
+        hud = Hud.Message(AspectModes.firstOrNull { it.first == id }?.second ?: id)
     }
+
+    fun cycleAspect() = pickAspect(
+        when (aspectMode) {
+            "fit" -> "crop"
+            "crop" -> "stretch"
+            else -> "fit"
+        },
+    )
 
     val actions = listOf(
         QuickAction("night", "Night Mode", Icons.Rounded.NightsStay, night) { night = !night },
@@ -315,7 +339,10 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !muted).build()
         },
         QuickAction("sleep", "Sleep Timer", Icons.Rounded.Timer, ui.sleepRemainingMs > 0 || ui.sleepEndOfTrack) { open("sleep") },
-        QuickAction("ab", "A - B Repeat", Icons.Rounded.SwapHoriz, abB != null) { toggleAb() },
+        QuickAction("ab", "A - B Repeat", Icons.Rounded.SwapHoriz, abPanel) {
+            abPanel = !abPanel
+            if (!abPanel) { abA = null; abB = null } else { panel = null; controls = false }
+        },
         QuickAction("effect", "Audio Effect", Icons.Rounded.GraphicEq) { open("fx") },
         QuickAction("eq", "Equalizer", Icons.Rounded.Tune) { open("eq") },
         QuickAction("speed", "Speed", Icons.Rounded.Speed, abs(ui.speed - 1f) > 0.01f, speedLabel(ui.speed).uppercase()) { open("speed") },
@@ -355,6 +382,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         QuickAction("jump", "Jump to time", Icons.Rounded.Schedule) { open("jump") },
     )
     val tools = listOf(
+        QuickAction("settings", "Settings", Icons.Rounded.Settings) { panel = "vsettings" },
         QuickAction("delete", "Delete", Icons.Rounded.Delete) { panel = null; activity.deleteCurrent() },
         QuickAction("rename", "Rename", Icons.Rounded.DriveFileRenameOutline) { panel = "rename" },
         QuickAction("lock", "Lock", Icons.Rounded.Lock) { panel = null; locked = true; controls = false; hud = Hud.Message("Locked") },
@@ -363,7 +391,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
     )
     val quick = listOf(
         QuickAction("pip", "Popup Window", Icons.Rounded.PictureInPictureAlt) { panel = null; activity.enterPip() },
-        QuickAction("aspect", "Aspect Ratio", Icons.Rounded.AspectRatio) { panel = null; cycleAspect() },
+        QuickAction("aspect", "Aspect Ratio", Icons.Rounded.AspectRatio) { panel = "aspect" },
         QuickAction("bookmark", "Bookmark", Icons.Rounded.Bookmark) { panel = "bookmarks" },
         QuickAction("queue", "Up Next", Icons.Rounded.PlaylistPlay) { panel = "queue" },
         QuickAction("info", "Information", Icons.Rounded.Info) { panel = "info" },
@@ -397,8 +425,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 }
             },
             onRelease = { it.player = null; viewRef[0] = null },
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = (if (aspectRatioOf(aspectMode) != null) Modifier.align(Alignment.Center).aspectRatio(aspectRatioOf(aspectMode)!!) else Modifier.fillMaxSize())
                 .graphicsLayer {
                     scaleX = zoom * (if (mirror) -1f else 1f)
                     scaleY = zoom * (if (flip) -1f else 1f)
@@ -438,29 +465,37 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 .fillMaxSize()
                 .pointerInput(locked, seekStep) {
                     detectTapGestures(
-                        onTap = { controls = !controls },
+                        onTap = {
+                            fun toggle() { if (player.isPlaying) player.pause() else player.play() }
+                            if (locked) controls = !controls else when (vp.touchAction.v) {
+                                0 -> controls = !controls
+                                1 -> toggle()
+                                2 -> { controls = !controls; toggle() }
+                                else -> if (!controls) controls = true else toggle()
+                            }
+                        },
                         onDoubleTap = { o ->
                             if (locked) return@detectTapGestures
                             val w = size.width
                             val step = seekStep
                             when {
-                                o.x < w / 3f -> {
+                                o.x < w / 3f && vp.gDoubleSeek.v -> {
                                     player.seekTo((player.currentPosition - step).coerceAtLeast(0L))
                                     val prev = hud
                                     val total = if (prev is Hud.Skip && !prev.forward) prev.seconds + (step / 1000).toInt() else (step / 1000).toInt()
                                     hud = Hud.Skip(total, false)
                                 }
-                                o.x > w * 2f / 3f -> {
+                                o.x > w * 2f / 3f && vp.gDoubleSeek.v -> {
                                     player.seekTo(player.currentPosition + step)
                                     val prev = hud
                                     val total = if (prev is Hud.Skip && prev.forward) prev.seconds + (step / 1000).toInt() else (step / 1000).toInt()
                                     hud = Hud.Skip(total, true)
                                 }
-                                else -> if (player.isPlaying) player.pause() else player.play()
+                                else -> if (vp.gDoublePlay.v) { if (player.isPlaying) player.pause() else player.play() }
                             }
                         },
                         onLongPress = {
-                            if (locked) return@detectTapGestures
+                            if (locked || !vp.gLong.v) return@detectTapGestures
                             speedBefore = player.playbackParameters.speed
                             boosted = true
                             player.setPlaybackSpeed(2f)
@@ -504,7 +539,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                             val event = awaitPointerEvent()
                             val ch = event.changes
                             if (ch.none { it.pressed }) break
-                            if (ch.count { it.pressed } >= 2) {
+                            if (vp.gZoom.v && ch.count { it.pressed } >= 2) {
                                 val p0 = ch[0].position
                                 val p1 = ch[1].position
                                 val dist = hypot(p0.x - p1.x, p0.y - p1.y)
@@ -534,12 +569,16 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                             val d = c.positionChange()
                             dx += d.x
                             dy += d.y
-                            if (axis == 0 && hypot(dx, dy) > slop * 2) axis = if (abs(dx) > abs(dy)) 1 else 2
+                            if (axis == 0 && hypot(dx, dy) > slop * 2) {
+                                axis = if (abs(dx) > abs(dy)) 1 else 2
+                                if (axis == 1 && !vp.gSeek.v) axis = -1
+                                if (axis == 2 && !(if (startX < width / 2f) vp.gBright.v else vp.gVolume.v)) axis = -1
+                            }
                             when (axis) {
                                 1 -> {
-                                    val span = if (player.duration > 0) minOf(player.duration, 240_000L) else 90_000L
+                                    val span = (vp.seekSpeed.v * 1000f * (width / ctx.resources.displayMetrics.xdpi)).toLong().coerceAtLeast(5_000L)
                                     seekTo = (seekFrom + (dx / width * span).toLong()).coerceIn(0L, maxOf(0L, player.duration))
-                                    hud = Hud.Seek(seekTo, (seekTo - seekFrom) / 1000)
+                                    if (vp.showWhileSeeking.v) hud = Hud.Seek(seekTo, (seekTo - seekFrom) / 1000)
                                     c.consume()
                                 }
                                 2 -> {
@@ -608,6 +647,12 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                             ui.title, color = Color.White.copy(alpha = 0.92f), style = MaterialTheme.typography.titleMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                         )
+                        if (vp.clockInBar.v) {
+                            Text(
+                                clock + if (battery >= 0) "  $battery%" else "",
+                                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                        }
                         IconButton(onClick = { open("audio") }) { Icon(Icons.Rounded.MusicNote, "Audio track", tint = Color.White) }
                         IconButton(onClick = { open("subs") }) {
                             Icon(Icons.Rounded.ClosedCaption, "Subtitles", tint = if (activity.activeExternal >= 0) MaterialTheme.colorScheme.primary else Color.White)
@@ -661,31 +706,39 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 ) {
                     val dur = duration.coerceAtLeast(1L)
                     val shown = scrub ?: (position.toFloat() / dur).coerceIn(0f, 1f)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 14.sp)
-                        ThinSeekBar(
-                            color = Color.White,
-                            trackColor = Color.White.copy(alpha = 0.35f),
-                            fraction = shown,
-                            onChange = { scrub = it },
-                            onDone = {
+                    val barRow: @Composable () -> Unit = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmtTime(if (scrub != null) (scrub!! * dur).toLong() else position), color = Color.White, fontSize = 14.sp)
+                            val barMod = Modifier.weight(1f).padding(horizontal = 10.dp)
+                            val done: () -> Unit = {
                                 scrub?.let { player.seekTo((it * dur).toLong()) }
                                 scrub = null
-                            },
-                            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
-                        )
-                        Text(
-                            if (showRemaining) "-" + fmtTime((duration - position).coerceAtLeast(0L)) else fmtTime(duration),
-                            color = Color.White, fontSize = 14.sp,
-                            modifier = Modifier.clickable { showRemaining = !showRemaining },
-                        )
+                            }
+                            if (vp.barStyle.v == 0) {
+                                ThinSeekBar(
+                                    color = Color(vp.barColor.v), trackColor = Color.White.copy(alpha = 0.35f),
+                                    fraction = shown, onChange = { scrub = it }, onDone = done, modifier = barMod,
+                                )
+                            } else {
+                                FlatSeekBar(color = Color(vp.barColor.v), fraction = shown, onChange = { scrub = it }, onDone = done, modifier = barMod)
+                            }
+                            Text(
+                                if (vp.showRemaining.v) "-" + fmtTime((duration - position).coerceAtLeast(0L)) else fmtTime(duration),
+                                color = Color.White, fontSize = 14.sp,
+                                modifier = Modifier.clickable { vp.showRemaining.v = !vp.showRemaining.v },
+                            )
+                        }
                     }
+                    if (!vp.barBelow.v) barRow()
                     Box(Modifier.fillMaxWidth()) {
                         IconButton(onClick = { locked = true; controls = false; hud = Hud.Message("Locked") }, modifier = Modifier.align(Alignment.CenterStart)) {
                             Icon(Icons.Rounded.LockOpen, "Lock", tint = Color.White, modifier = Modifier.size(28.dp))
                         }
                         Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { player.seekToPreviousMediaItem() }, enabled = player.hasPreviousMediaItem()) {
+                            if (vp.moveButtons.v) IconButton(onClick = { player.seekTo((player.currentPosition - vp.moveInterval.v * 1000L).coerceAtLeast(0L)) }) {
+                                Icon(Icons.Rounded.FastRewind, "Back", tint = Color.White, modifier = Modifier.size(34.dp))
+                            }
+                            if (vp.prevNext.v) IconButton(onClick = { player.seekToPreviousMediaItem() }, enabled = player.hasPreviousMediaItem()) {
                                 Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(38.dp))
                             }
                             Box(
@@ -705,15 +758,19 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                                     tint = Color.White, modifier = Modifier.size(58.dp),
                                 )
                             }
-                            IconButton(onClick = { player.seekToNextMediaItem() }, enabled = player.hasNextMediaItem()) {
+                            if (vp.prevNext.v) IconButton(onClick = { player.seekToNextMediaItem() }, enabled = player.hasNextMediaItem()) {
                                 Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(38.dp))
+                            }
+                            if (vp.moveButtons.v) IconButton(onClick = { player.seekTo(player.currentPosition + vp.moveInterval.v * 1000L) }) {
+                                Icon(Icons.Rounded.FastForward, "Forward", tint = Color.White, modifier = Modifier.size(34.dp))
                             }
                         }
                         Row(Modifier.align(Alignment.CenterEnd)) {
-                            IconButton(onClick = { cycleAspect() }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                            IconButton(onClick = { open("aspect") }) { Icon(Icons.Rounded.AspectRatio, "Aspect ratio", tint = Color.White, modifier = Modifier.size(28.dp)) }
                             IconButton(onClick = { open("queue") }) { Icon(Icons.Rounded.PlaylistPlay, "Up next", tint = Color.White, modifier = Modifier.size(30.dp)) }
                         }
                     }
+                    if (vp.barBelow.v) barRow()
                 }
             }
         }
@@ -724,6 +781,20 @@ fun VideoPlayerScreen(activity: VideoActivity) {
 
         CastOverlay(ui.title)
 
+        if (abPanel) {
+            AbOverlay(
+                abA, abB,
+                onA = { abA = player.currentPosition; if (abB != null && abB!! <= abA!!) abB = null; hud = Hud.Message("A set at ${fmtTime(abA!!)}") },
+                onB = {
+                    val t = player.currentPosition
+                    val a = abA
+                    if (a == null) hud = Hud.Message("Set A first") else if (t > a + 500) { abB = t; hud = Hud.Message("Repeating A–B") } else hud = Hud.Message("B must be after A")
+                },
+                onClose = { abPanel = false; abA = null; abB = null },
+            )
+        }
+        ShotToolbar(activity.lastShot, onShare = { activity.shareShot() }, onDelete = { activity.deleteShot() }, onGone = { activity.lastShot = null })
+
         // Panels slide over the picture; dialogs sit on top of that.
         when (panel) {
             "subsearch" -> SubSearchDialog(activity, ui.title, onClose = { panel = null })
@@ -733,8 +804,13 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             "style" -> SubtitleStylePanel(subStyle, onBack = { panel = "subs" })
             "speed" -> SpeedPanel(ui.speed) { panel = null }
             "queue" -> QueuePanel { panel = null }
-            "eq" -> EqualizerPanel { panel = null }
-            "fx" -> AudioEffectPanel { panel = null }
+            "eq" -> AudioFxPanel(1) { panel = null }
+            "fx" -> AudioFxPanel(0) { panel = null }
+            "vsettings" -> PlayerSettingsPanel(vp, subStyle, onSubtitleText = { panel = "style" }) { panel = null }
+            "aspect" -> AspectPanel(
+                aspectMode, aspectAll, onPick = { pickAspect(it) },
+                onApplyAll = { aspectAll = it; PlayerHub.store.putBool("vp_aspect_apply", it); if (it) PlayerHub.store.putString("vp_aspect_all", aspectMode) },
+            ) { panel = null }
             "bookmarks" -> BookmarksPanel(activity, position, onSeek = { player.seekTo(it) }, onClose = { panel = null })
             "quick" -> QuickPanel(quick, shortcuts, onShortcuts = { shortcuts = it; PlayerHub.store.putBool("vp_shortcuts", it) }) { panel = null }
             "customise" -> CustomisePanel(
@@ -747,7 +823,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
             )
             "more" -> MorePanel(tools) { panel = null }
             "info" -> VideoInfoDialog(activity, duration) { panel = null }
-            "sleep" -> VideoSleepDialog { panel = null }
+            "sleep" -> SleepKeypadDialog { panel = null }
             "jump" -> JumpDialog(duration, onJump = { panel = null; player.seekTo(it) }, onClose = { panel = null })
             "decoder" -> DecoderDialog(onClose = { panel = null }, onChanged = { decoder = it })
             "rename" -> RenameDialog(

@@ -76,6 +76,28 @@ class VideoActivity : ComponentActivity() {
 
     /** True while the video floats in its small picture-in-picture window. */
     var pipActive by mutableStateOf(false)
+
+    /** The last screenshot, shown for a few seconds with share and delete. */
+    class Shot(val uri: Uri, val bmp: Bitmap)
+
+    var lastShot by mutableStateOf<Shot?>(null)
+
+    fun shareShot() {
+        val s = lastShot ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, s.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Share screenshot"))
+    }
+
+    fun deleteShot() {
+        val s = lastShot ?: return
+        try { contentResolver.delete(s.uri, null, null) } catch (_: Throwable) { }
+        lastShot = null
+        toast("Screenshot deleted")
+    }
         private set
 
     /** Something went wrong with the current video. Shown on the picture, cleared on the next one. */
@@ -506,6 +528,7 @@ class VideoActivity : ComponentActivity() {
 
     private fun saveScreenshot(bmp: Bitmap) {
         lifecycleScope.launch {
+            var savedUri: Uri? = null
             val ok = withContext(Dispatchers.IO) {
                 try {
                     val values = ContentValues().apply {
@@ -515,6 +538,7 @@ class VideoActivity : ComponentActivity() {
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                     val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext false
+                    savedUri = uri
                     contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
                     values.clear()
                     values.put(MediaStore.Images.Media.IS_PENDING, 0)
@@ -524,6 +548,7 @@ class VideoActivity : ComponentActivity() {
                     false
                 }
             }
+            if (ok) savedUri?.let { lastShot = Shot(it, bmp) }
             toast(if (ok) "Saved to Pictures/Sonara" else "Could not save the screenshot")
         }
     }

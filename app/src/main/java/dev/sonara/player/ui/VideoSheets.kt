@@ -88,7 +88,7 @@ class QuickAction(
 
 /** A panel that slides over the right side of the picture, the way MX Player's menus do. Tapping outside closes it. */
 @Composable
-fun SidePanel(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun SidePanel(onClose: () -> Unit, scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     val cfg = LocalConfiguration.current
     val width = if (cfg.screenWidthDp > 600) 400 else (cfg.screenWidthDp * 0.9f).toInt()
     val none = remember { MutableInteractionSource() }
@@ -102,7 +102,7 @@ fun SidePanel(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) 
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         ) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 44.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
+                Modifier.fillMaxSize().verticalScroll(scrollState).padding(start = 44.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
                 content = content,
             )
         }
@@ -110,7 +110,7 @@ fun SidePanel(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun PanelTitle(text: String, onBack: (() -> Unit)? = null) {
+internal fun PanelTitle(text: String, onBack: (() -> Unit)? = null) {
     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.padding(end = 6.dp)) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
@@ -120,12 +120,12 @@ private fun PanelTitle(text: String, onBack: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun PanelHeading(text: String) {
+internal fun PanelHeading(text: String) {
     Text(text, color = Color.White.copy(alpha = 0.55f), fontSize = 14.sp, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
 }
 
 @Composable
-private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(
             selected = selected, onClick = null,
@@ -137,7 +137,7 @@ private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+internal fun CheckRow(label: String, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
     Row(modifier.clickable { onChange(!checked) }.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(
             checked = checked, onCheckedChange = null,
@@ -152,7 +152,7 @@ private fun CheckRow(label: String, checked: Boolean, modifier: Modifier = Modif
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange)
@@ -160,7 +160,7 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-private fun LinkRow(label: String, icon: ImageVector? = null, onClick: () -> Unit) {
+internal fun LinkRow(label: String, icon: ImageVector? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size(30.dp))
@@ -171,7 +171,7 @@ private fun LinkRow(label: String, icon: ImageVector? = null, onClick: () -> Uni
 }
 
 @Composable
-private fun Pill(label: String, selected: Boolean = false, onClick: () -> Unit) {
+internal fun Pill(label: String, selected: Boolean = false, onClick: () -> Unit) {
     Text(
         label,
         color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
@@ -410,7 +410,13 @@ fun QueuePanel(onClose: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val titles = remember(ui.queueVersion) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaMetadata.title?.toString().orEmpty() } }
     val ids = remember(ui.queueVersion) { (0 until player.mediaItemCount).map { -(player.getMediaItemAt(it).mediaId.toLongOrNull() ?: -2L) - 2 } }
-    SidePanel(onClose) {
+    // Open at the video that is playing, not at the top of a long list.
+    val scroll = rememberScrollState()
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 75.dp.toPx() }
+    androidx.compose.runtime.LaunchedEffect(ui.currentIndex, titles.size) {
+        scroll.scrollTo(((ui.currentIndex - 1).coerceAtLeast(0) * rowPx).toInt())
+    }
+    SidePanel(onClose, scroll) {
         PanelTitle("Up next")
         titles.forEachIndexed { i, t ->
             val current = i == ui.currentIndex

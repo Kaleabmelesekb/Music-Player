@@ -752,7 +752,7 @@ object PlayerHub {
 
     // -- sleep timer -----------------------------------------------------------------------------------------
 
-    fun sleepAfter(minutes: Int) {
+    fun sleepAfter(minutes: Int, finishMedia: Boolean = false) {
         cancelSleep()
         val end = SystemClock.elapsedRealtime() + minutes * 60_000L
         sleepJob = scope.launch {
@@ -761,6 +761,12 @@ object PlayerHub {
                 if (left <= 0) break
                 _ui.value = _ui.value.copy(sleepRemainingMs = left)
                 delay(1000)
+            }
+            if (finishMedia) {
+                // "Play last media to the end": the timer ran out, so stop when the current one finishes.
+                sleepEndOfTrack = true
+                _ui.value = _ui.value.copy(sleepRemainingMs = 0L, sleepEndOfTrack = true)
+                return@launch
             }
             fadeOutAndPause()
             _ui.value = _ui.value.copy(sleepRemainingMs = 0L)
