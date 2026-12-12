@@ -63,3 +63,47 @@ fun FlatSeekBar(
         }
     }
 }
+
+/** The music player's bar: a thin line filled from the left, with a round knob. */
+@Composable
+fun ThinSeekBar(
+    fraction: Float,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+    color: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    var width by remember { mutableIntStateOf(1) }
+    Box(
+        modifier
+            .height(32.dp)
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(Unit) {
+                detectTapGestures { o ->
+                    onChange((o.x / width).coerceIn(0f, 1f))
+                    onDone()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> onChange((o.x / width).coerceIn(0f, 1f)) },
+                    onDragEnd = onDone,
+                    onDragCancel = onDone,
+                ) { change, _ ->
+                    onChange((change.position.x / width).coerceIn(0f, 1f))
+                    change.consume()
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val knob = 7.dp.toPx()
+            val usable = size.width - knob * 2
+            val x = knob + usable * fraction.coerceIn(0f, 1f)
+            val cy = size.height / 2f
+            drawLine(trackColor, Offset(knob, cy), Offset(size.width - knob, cy), strokeWidth = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(color, Offset(knob, cy), Offset(x, cy), strokeWidth = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(color, knob, Offset(x, cy))
+        }
+    }
+}

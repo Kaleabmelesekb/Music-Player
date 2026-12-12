@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,9 +99,16 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
+    val playing by PlayerHub.ui.collectAsStateWithLifecycle()
+    val palette = rememberArtPalette(playing.currentId, playing.albumId, settings.albumColors && !playing.isVideo)
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     Box(Modifier.fillMaxSize()) {
+        if (settings.albumColors) {
+            SoftBackdrop(palette, androidx.compose.ui.graphics.Color(settings.accent), darkTheme, settings.themeMode == 3, Modifier.fillMaxSize())
+        }
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (settings.albumColors) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
             bottomBar = { BottomArea(vm) },
         ) { pad ->
             val route = vm.stack.lastOrNull()

@@ -135,25 +135,8 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         onDispose { if (lyricsFull) screenView.keepScreenOn = before }
     }
 
-    // Colours lifted from the cover; they fade into each other when the song changes.
-    val extracted by produceState<Pair<Int, Int>?>(null, ui.currentId, ui.albumId, settings.albumColors) {
-        value = null
-        if (!settings.albumColors) return@produceState
-        val bmp = ArtLoader.cached(ui.currentId, ui.albumId, 256) ?: ArtLoader.load(ctx, ui.currentId, ui.albumId, 256)
-        if (bmp != null) value = ArtLoader.colors(bmp)
-    }
     val accent = Color(settings.accent)
-    val base = Color(0xFF0F0F0F)
-    val top by animateColorAsState(
-        extracted?.first?.let { Color(it).copy(alpha = 0.85f).compositeOver(base) }
-            ?: accent.copy(alpha = 0.45f).compositeOver(base),
-        tween(700), label = "top",
-    )
-    val mid by animateColorAsState(
-        extracted?.second?.let { Color(it).copy(alpha = 0.6f).compositeOver(base) }
-            ?: accent.copy(alpha = 0.2f).compositeOver(base),
-        tween(700), label = "mid",
-    )
+    val palette = rememberArtPalette(ui.currentId, ui.albumId, settings.albumColors && !ui.isVideo)
 
     // Spectrum needs the microphone permission because Android guards the Visualizer with it.
     var micGranted by remember {
@@ -193,34 +176,75 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides Color.White) {
-        Box(
-            modifier
-                .fillMaxSize()
-                .background(androidx.compose.ui.graphics.lerp(base, mid, 0.22f)),
-        ) {
+    val ink = Color(0xFF121212)
+    val soft = ink.copy(alpha = 0.55f)
+    var menu by remember { mutableStateOf(false) }
+    val hasLyrics = vm.lyrics(ui.currentId) != null
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
+        Box(modifier.fillMaxSize()) {
+            SoftBackdrop(palette, accent, dark = false, amoled = false, modifier = Modifier.fillMaxSize())
             Column(
-                Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // top bar
-                if (!lyricsFull) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { vm.nowPlayingOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", Modifier.size(32.dp)) }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("PLAYING FROM", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.6f))
-                        Text(
-                            ui.source.ifBlank { "Your library" }, style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
+                if (!lyricsFull) {
+                    // top bar: back, where it is playing from, and the menu
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { vm.nowPlayingOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", Modifier.size(30.dp)) }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("PLAYING FROM", fontSize = 11.sp, letterSpacing = 1.8.sp, color = soft)
+                            Text(ui.source.ifBlank { "Your library" }, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                            androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Song options") }, enabled = song != null,
+                                    onClick = { menu = false; song?.let { vm.actionSong = it } },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(if (hasLyrics) "Lyrics" else "Find lyrics") },
+                                    onClick = { menu = false; showLyrics = true },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = {
+                                        val on = ui.sleepRemainingMs > 0 || ui.sleepEndOfTrack
+                                        Text(if (on) "Sleep timer · on" else "Sleep timer")
+                                    },
+                                    onClick = { menu = false; vm.sleepOpen = true },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Speed · ${"%.2f".format(ui.speed).trimEnd('0').trimEnd('.')}x") },
+                                    onClick = {
+                                        val steps = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+                                        val next = steps.firstOrNull { it > ui.speed + 0.01f } ?: steps.first()
+                                        PlayerHub.setSpeedPitch(next, ui.pitch)
+                                    },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Equalizer") },
+                                    onClick = { menu = false; vm.nowPlayingOpen = false; vm.go(Route.Equalizer) },
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(if (spectrumOn) "Hide spectrum" else "Show spectrum") },
+                                    onClick = {
+                                        menu = false
+                                        if (spectrumOn) {
+                                            vm.updateSettings { it.copy(showVisualizer = false) }
+                                        } else if (micGranted) {
+                                            vm.updateSettings { it.copy(showVisualizer = true) }
+                                        } else {
+                                            wantSpectrum = true
+                                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
-                    IconButton(onClick = { song?.let { vm.actionSong = it } }, enabled = song != null) { Icon(Icons.Rounded.MoreVert, "More") }
                 }
 
-                // art or lyrics
+                // the cover, or the lyrics in its place
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
                         if (lyricsMode) {
@@ -232,119 +256,78 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 }
 
                 if (!lyricsFull) {
-                if (spectrumOn) {
-                    Spectrum(Modifier.fillMaxWidth().height(36.dp), accent)
-                    Spacer(Modifier.height(8.dp))
-                }
+                    if (spectrumOn) {
+                        Spectrum(Modifier.fillMaxWidth().height(32.dp), ink)
+                        Spacer(Modifier.height(6.dp))
+                    }
 
-                // title row
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            ui.title.ifBlank { "Nothing playing" }, style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            ui.artist, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable(enabled = song != null) {
-                                vm.nowPlayingOpen = false
-                                vm.go(Route.ArtistPage(ui.artist))
-                            },
-                        )
-                    }
-                    val fav = ui.currentId in favs
-                    IconButton(onClick = { vm.toggleFavorite(ui.currentId) }, enabled = ui.currentId >= 0) {
-                        Icon(
-                            if (fav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, "Favorite",
-                            tint = if (fav) accent else Color.White, modifier = Modifier.size(28.dp),
-                        )
-                    }
-                }
-
-                SeekBar(ui.durationMs, position, accent)
-
-                // transport
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { PlayerHub.toggleShuffle() }) {
-                        Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (ui.shuffle) accent else Color.White.copy(alpha = 0.7f))
-                    }
-                    IconButton(onClick = { PlayerHub.previous() }, Modifier.size(60.dp)) {
-                        Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(40.dp))
-                    }
-                    Box(
-                        Modifier
-                            .size(76.dp)
-                            
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable { PlayerHub.toggle() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (ui.buffering) CircularProgressIndicator(Modifier.size(64.dp), color = Color(0xFF14101A).copy(alpha = 0.35f), strokeWidth = 3.dp)
-                        Icon(
-                            if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            if (ui.isPlaying) "Pause" else "Play", Modifier.size(42.dp), tint = Color(0xFF14101A),
-                        )
-                    }
-                    IconButton(onClick = { PlayerHub.next() }, Modifier.size(60.dp)) {
-                        Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(40.dp))
-                    }
-                    IconButton(onClick = { PlayerHub.cycleRepeat() }) {
-                        Icon(
-                            if (ui.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat",
-                            tint = if (ui.repeat == Player.REPEAT_MODE_OFF) Color.White.copy(alpha = 0.7f) else accent,
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // action row
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showLyrics = !showLyrics }) {
-                        Icon(Icons.Rounded.Lyrics, "Lyrics", tint = if (showLyrics) accent else Color.White.copy(alpha = 0.8f))
-                    }
-                    // One tap steps through the usual speeds, since hiding this in a menu is what people dislike in other players.
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                val steps = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
-                                val next = steps.firstOrNull { it > ui.speed + 0.01f } ?: steps.first()
-                                PlayerHub.setSpeedPitch(next, ui.pitch)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "${"%.2f".format(ui.speed).trimEnd('0').trimEnd('.')}x", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            color = if (kotlin.math.abs(ui.speed - 1f) > 0.01f) accent else Color.White.copy(alpha = 0.8f),
-                        )
-                    }
-                    IconButton(onClick = { vm.sleepOpen = true }) {
-                        val on = ui.sleepRemainingMs > 0 || ui.sleepEndOfTrack
-                        Icon(Icons.Rounded.Timer, "Sleep timer", tint = if (on) accent else Color.White.copy(alpha = 0.8f))
-                    }
-                    IconButton(onClick = {
-                        if (spectrumOn) {
-                            vm.updateSettings { it.copy(showVisualizer = false) }
-                        } else if (micGranted) {
-                            vm.updateSettings { it.copy(showVisualizer = true) }
-                        } else {
-                            wantSpectrum = true
-                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    // heart, name and artist, queue
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val fav = ui.currentId in favs
+                        IconButton(onClick = { vm.toggleFavorite(ui.currentId) }, enabled = ui.currentId >= 0) {
+                            Icon(
+                                if (fav) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder, "Favorite",
+                                tint = if (fav) accent else ink, modifier = Modifier.size(30.dp),
+                            )
                         }
-                    }) {
-                        Icon(Icons.Rounded.GraphicEq, "Spectrum", tint = if (spectrumOn) accent else Color.White.copy(alpha = 0.8f))
+                        Column(Modifier.weight(1f).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                ui.title.ifBlank { "Nothing playing" }, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                if (hasLyrics) {
+                                    Text(
+                                        "LYRICS", fontSize = 10.sp, color = soft, letterSpacing = 0.4.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .border(1.dp, soft, RoundedCornerShape(9.dp))
+                                            .clickable { showLyrics = !showLyrics }
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    ui.artist, fontSize = 17.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false).clickable(enabled = song != null) {
+                                        vm.nowPlayingOpen = false
+                                        vm.go(Route.ArtistPage(ui.artist))
+                                    },
+                                )
+                            }
+                        }
+                        IconButton(onClick = { vm.queueOpen = true }) { Icon(Icons.Rounded.QueueMusic, "Queue", Modifier.size(28.dp)) }
                     }
-                    IconButton(onClick = { vm.nowPlayingOpen = false; vm.go(Route.Equalizer) }) {
-                        Icon(Icons.Rounded.Tune, "Equalizer", tint = Color.White.copy(alpha = 0.8f))
+
+                    Spacer(Modifier.height(22.dp))
+                    SeekBar(ui.durationMs, position, ink)
+                    Spacer(Modifier.height(18.dp))
+
+                    // repeat, previous, play, next, shuffle
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { PlayerHub.cycleRepeat() }) {
+                            Icon(
+                                if (ui.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat",
+                                tint = if (ui.repeat == Player.REPEAT_MODE_OFF) soft else ink,
+                            )
+                        }
+                        IconButton(onClick = { PlayerHub.previous() }, Modifier.size(60.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(40.dp)) }
+                        Box(
+                            Modifier.size(74.dp).clip(CircleShape).background(ink).clickable { PlayerHub.toggle() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (ui.buffering) CircularProgressIndicator(Modifier.size(62.dp), color = Color.White.copy(alpha = 0.4f), strokeWidth = 3.dp)
+                            Icon(
+                                if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                if (ui.isPlaying) "Pause" else "Play", Modifier.size(40.dp), tint = Color.White,
+                            )
+                        }
+                        IconButton(onClick = { PlayerHub.next() }, Modifier.size(60.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(40.dp)) }
+                        IconButton(onClick = { PlayerHub.toggleShuffle() }) {
+                            Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (ui.shuffle) ink else soft)
+                        }
                     }
-                    IconButton(onClick = { vm.queueOpen = true }) {
-                        Icon(Icons.Rounded.QueueMusic, "Queue", tint = Color.White.copy(alpha = 0.8f))
-                    }
-                }
+                    Spacer(Modifier.height(14.dp))
                 }
             }
         }
@@ -384,25 +367,26 @@ private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean
 }
 
 @Composable
-private fun SeekBar(durationMs: Long, positionMs: Long, accent: Color) {
+private fun SeekBar(durationMs: Long, positionMs: Long, ink: Color) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
     val dur = durationMs.coerceAtLeast(1L)
     val shown = if (dragging) dragValue else (positionMs.toFloat() / dur).coerceIn(0f, 1f)
-    // Same bar as the video player: time, flat bar, length, on one line.
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(fmtTime(if (dragging) (dragValue * dur).toLong() else positionMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
-        FlatSeekBar(
+    Column(Modifier.fillMaxWidth()) {
+        ThinSeekBar(
             fraction = shown,
             onChange = { dragging = true; dragValue = it },
             onDone = {
                 PlayerHub.seekTo((dragValue * dur).toLong())
                 dragging = false
             },
-            color = Color(0xFF4DA3FF),
-            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+            color = ink,
+            trackColor = ink.copy(alpha = 0.18f),
         )
-        Text(fmtTime(durationMs), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(fmtTime(if (dragging) (dragValue * dur).toLong() else positionMs), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.6f))
+            Text(fmtTime(durationMs), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.6f))
+        }
     }
 }
 
@@ -434,12 +418,12 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale
         text == null -> Column(
             Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Icon(Icons.Rounded.Lyrics, null, Modifier.size(44.dp), tint = Color.White.copy(alpha = 0.5f))
+            Icon(Icons.Rounded.Lyrics, null, Modifier.size(44.dp), tint = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.5f))
             Spacer(Modifier.height(10.dp))
             Text("No lyrics yet", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Paste them in once and they stay with the song.", style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f), textAlign = TextAlign.Center,
+                color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.6f), textAlign = TextAlign.Center,
             )
             if (song != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -518,7 +502,7 @@ private fun LyricButton(label: String, onClick: () -> Unit, content: @Composable
         Modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .border(1.dp, androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             .clickable(onClickLabel = label, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,

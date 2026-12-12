@@ -79,7 +79,7 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 SwitchRow("Material You", "Use the colours of your wallpaper instead of an accent.", s.dynamicColor) { v -> vm.updateSettings { it.copy(dynamicColor = v) } }
             }
             Spacer(Modifier.height(6.dp))
-            SwitchRow("Colours from the cover", "Tint Now Playing with the album art.", s.albumColors) { v -> vm.updateSettings { it.copy(albumColors = v) } }
+            SwitchRow("Colours from the cover", "Tint the player and the whole app with the playing song's artwork.", s.albumColors) { v -> vm.updateSettings { it.copy(albumColors = v) } }
         }
 
         Group("Library") {
