@@ -85,7 +85,7 @@ object ArtLoader {
      */
     suspend fun colors(bitmap: Bitmap): Pair<Int, Int>? = withContext(Dispatchers.Default) {
         try {
-            val small = Bitmap.createScaledBitmap(bitmap.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true)
+            val small = Bitmap.createScaledBitmap(bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: bitmap, 24, 24, true)
             fun band(y0: Int, y1: Int): Int {
                 var r = 0L; var g = 0L; var b = 0L; var n = 0
                 for (y in y0 until y1) for (x in 0 until 24) {
@@ -95,10 +95,12 @@ object ArtLoader {
                 return android.graphics.Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
             }
             val top = band(0, 6)
-            val bottom = band(18, 24)
             val hsv = FloatArray(3)
             android.graphics.Color.colorToHSV(top, hsv)
-            if (hsv[1] >= 0.1f && hsv[2] >= 0.2f) return@withContext top to bottom
+            if (hsv[1] >= 0.1f && hsv[2] >= 0.2f) {
+                val second = android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 16f) % 360f, hsv[1], hsv[2]))
+                return@withContext top to second
+            }
             val p = Palette.from(bitmap).maximumColorCount(16).generate()
             val main = p.getVibrantColor(p.getMutedColor(p.getDominantColor(0)))
             if (main == 0) return@withContext null

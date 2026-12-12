@@ -245,7 +245,10 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 }
 
                 // the cover, or the lyrics in its place
-                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    if (showLyrics) Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp) else Modifier.fillMaxWidth().padding(top = 8.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
                         if (lyricsMode) {
                             LyricsArea(vm, ui.currentId, position, lyricsFull, onToggleFull = { lyricsFull = !lyricsFull }, onClose = { showLyrics = false })
@@ -256,13 +259,17 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 }
 
                 if (!lyricsFull) {
+                  // With the cover up top, the title, the seek bar and the buttons share what is left evenly.
+                  Column(
+                    if (showLyrics) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = if (showLyrics) Arrangement.spacedBy(14.dp) else Arrangement.SpaceEvenly,
+                  ) {
                     if (spectrumOn) {
                         Spectrum(Modifier.fillMaxWidth().height(32.dp), ink)
-                        Spacer(Modifier.height(6.dp))
                     }
 
                     // heart, name and artist, queue
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val fav = ui.currentId in favs
                         IconButton(onClick = { vm.toggleFavorite(ui.currentId) }, enabled = ui.currentId >= 0) {
                             Icon(
@@ -299,9 +306,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         IconButton(onClick = { vm.queueOpen = true }) { Icon(Icons.Rounded.QueueMusic, "Queue", Modifier.size(22.dp)) }
                     }
 
-                    Spacer(Modifier.height(14.dp))
                     Box(Modifier.padding(horizontal = 7.dp)) { SeekBar(ui.durationMs, position, ink) }
-                    Spacer(Modifier.height(8.dp))
 
                     // repeat, previous, play, next, shuffle
                     Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -327,7 +332,8 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                             Icon(Icons.Rounded.Shuffle, "Shuffle", Modifier.size(22.dp), tint = if (ui.shuffle) ink else soft)
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                  }
+                  Spacer(Modifier.height(30.dp))
                 }
             }
         }

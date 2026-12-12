@@ -19,10 +19,13 @@ import dev.sonara.player.player.ArtLoader
 fun rememberArtPalette(songId: Long, albumId: Long, enabled: Boolean): Pair<Int, Int>? {
     val ctx = LocalContext.current
     val palette by produceState<Pair<Int, Int>?>(null, songId, albumId, enabled) {
-        value = null
-        if (!enabled || songId < 0) return@produceState
-        val bmp = ArtLoader.cached(songId, albumId, 256) ?: ArtLoader.load(ctx, songId, albumId, 256)
-        if (bmp != null) value = ArtLoader.colors(bmp)
+        // The previous song's colours stay until the new ones are ready, so the background glides instead of flashing.
+        if (!enabled || songId < 0) { value = null; return@produceState }
+        // Sizes tried in turn; 900 is the one the big cover itself loads, so it is known to work on this phone.
+        val bmp = ArtLoader.cached(songId, albumId, 900) ?: ArtLoader.cached(songId, albumId, 256)
+            ?: ArtLoader.load(ctx, songId, albumId, 900) ?: ArtLoader.load(ctx, songId, albumId, 256)
+        val got = bmp?.let { ArtLoader.colors(it) }
+        if (got != null) value = got
     }
     return palette
 }
