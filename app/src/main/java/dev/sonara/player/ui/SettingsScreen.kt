@@ -165,7 +165,7 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 private fun Group(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(top = 18.dp)) {
         Text(
-            title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
         content()

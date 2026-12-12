@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import dev.sonara.player.VideoActivity
@@ -166,52 +168,32 @@ private fun TopBar(vm: MusicViewModel) {
     }
 }
 
-/** A floating mini player above a floating, rounded dock. */
+/** The mini player and the tab bar, both flat and attached to the bottom edge. */
 @Composable
 private fun BottomArea(vm: MusicViewModel) {
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
-    Column(
-        Modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 8.dp),
-    ) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.background(colors.surfaceContainerLow).navigationBarsPadding()) {
         AnimatedVisibility(ui.hasTrack, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
-            Column {
-                MiniPlayer(vm)
-                Spacer(Modifier.height(8.dp))
-            }
+            MiniPlayer(vm)
         }
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-            shadowElevation = 10.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                tabs.forEachIndexed { i, t ->
-                    val selected = vm.tab == i
-                    Row(
-                        Modifier
-                            .weight(if (selected) 1.5f else 1f)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable { vm.selectTab(i) }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            if (selected) t.on else t.off, t.label,
-                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        if (selected) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(t.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
+        Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.outlineVariant))
+        Row(Modifier.fillMaxWidth()) {
+            tabs.forEachIndexed { i, t ->
+                val selected = vm.tab == i
+                Column(
+                    Modifier.weight(1f).clickable { vm.selectTab(i) }.padding(top = 8.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        if (selected) t.on else t.off, t.label,
+                        tint = if (selected) colors.primary else colors.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        t.label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
             }
         }
@@ -240,14 +222,16 @@ private fun MiniPlayer(vm: MusicViewModel) {
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
     val position by rememberPlayerPosition(ui)
     val ctx = LocalContext.current
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        tonalElevation = 3.dp,
-        shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        var swipe by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val colors = MaterialTheme.colorScheme
+    var swipe by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Column(Modifier.fillMaxWidth().background(colors.surfaceContainer)) {
+        // A thin line along the top edge shows how far into the song you are.
+        Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outlineVariant)) {
+            Box(
+                Modifier.fillMaxWidth(if (ui.durationMs > 0) (position.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f)
+                    .fillMaxHeight().background(colors.primary),
+            )
+        }
         Row(
             Modifier
                 .pointerInput(Unit) {
@@ -262,13 +246,13 @@ private fun MiniPlayer(vm: MusicViewModel) {
                     )
                 }
                 .clickable { if (ui.isVideo) VideoActivity.resume(ctx) else vm.nowPlayingOpen = true }
-                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                Artwork(ui.currentId, ui.albumId, Modifier.size(46.dp), size = 128, seed = ui.album.ifBlank { ui.title })
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                Artwork(ui.currentId, ui.albumId, Modifier.size(42.dp), size = 128, shape = RoundedCornerShape(3.dp), seed = ui.album.ifBlank { ui.title })
                 if (ui.isVideo) {
-                    Icon(Icons.Rounded.Movie, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.Movie, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -276,16 +260,11 @@ private fun MiniPlayer(vm: MusicViewModel) {
                 Text(ui.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (ui.isVideo) "Video" else ui.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             }
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable { PlayerHub.toggle() }, contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = { if (ui.durationMs > 0) (position.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f },
-                    modifier = Modifier.size(40.dp), strokeWidth = 2.5.dp,
-                    trackColor = MaterialTheme.colorScheme.outlineVariant,
-                )
-                Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pause" else "Play", Modifier.size(26.dp))
+            IconButton(onClick = { PlayerHub.toggle() }) {
+                Icon(if (ui.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (ui.isPlaying) "Pause" else "Play", Modifier.size(28.dp))
             }
             IconButton(onClick = { PlayerHub.next() }) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(26.dp)) }
         }

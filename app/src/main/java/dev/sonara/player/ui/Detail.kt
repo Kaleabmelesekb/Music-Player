@@ -171,8 +171,8 @@ fun DetailScreen(
                     artSong?.id ?: -1L, albumId,
                     Modifier
                         .size(220.dp)
-                        .shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = MaterialTheme.colorScheme.primary, spotColor = MaterialTheme.colorScheme.primary),
-                    size = 640, shape = RoundedCornerShape(28.dp), seed = title,
+                        .shadow(6.dp, RoundedCornerShape(6.dp)),
+                    size = 640, shape = RoundedCornerShape(8.dp), seed = title,
                 )
                 Spacer(Modifier.height(18.dp))
                 Text(

@@ -125,7 +125,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         if (bmp != null) value = ArtLoader.colors(bmp)
     }
     val accent = Color(settings.accent)
-    val base = Color(0xFF0B0B12)
+    val base = Color(0xFF0F0F0F)
     val top by animateColorAsState(
         extracted?.first?.let { Color(it).copy(alpha = 0.85f).compositeOver(base) }
             ?: accent.copy(alpha = 0.45f).compositeOver(base),
@@ -176,7 +176,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         Box(
             modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(top, mid, base))),
+                .background(androidx.compose.ui.graphics.lerp(base, mid, 0.22f)),
         ) {
             Column(
                 Modifier
@@ -253,7 +253,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     Box(
                         Modifier
                             .size(76.dp)
-                            .shadow(18.dp, CircleShape, ambientColor = accent, spotColor = accent)
+                            
                             .clip(CircleShape)
                             .background(Color.White)
                             .clickable { PlayerHub.toggle() },
@@ -354,9 +354,9 @@ private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean
                     onDragCancel = { drag = 0f },
                 )
             }
-            .shadow(28.dp, RoundedCornerShape(32.dp)),
+            .shadow(10.dp, RoundedCornerShape(8.dp)),
     ) {
-        Artwork(songId, albumId, Modifier.fillMaxSize(), size = 900, shape = RoundedCornerShape(32.dp), seed = album)
+        Artwork(songId, albumId, Modifier.fillMaxSize(), size = 900, shape = RoundedCornerShape(8.dp), seed = album)
     }
 }
 

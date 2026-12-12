@@ -93,7 +93,7 @@ data class Playlist(
 data class Settings(
     /** 0 follow the system, 1 dark, 2 light, 3 AMOLED black. */
     val themeMode: Int = 1,
-    val accent: Int = 0xFFFF4D6D.toInt(),
+    val accent: Int = 0xFFE5484D.toInt(),
     val albumColors: Boolean = true,
     val minDurationSec: Int = 30,
     val keepScreenOn: Boolean = false,

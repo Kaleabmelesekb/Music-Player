@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.sonara.player.data.Album
 import dev.sonara.player.data.Song
 import dev.sonara.player.player.ArtLoader
@@ -94,7 +95,8 @@ fun fmtSize(bytes: Long): String = when {
 /** A pair of deep colours picked from a name, for songs and albums without art. */
 fun placeholderColors(seed: String): Pair<Color, Color> {
     val h = (seed.hashCode().toLong() and 0x7fffffffL).toInt() % 360
-    return Color.hsv(h.toFloat(), 0.55f, 0.55f) to Color.hsv(((h + 40) % 360).toFloat(), 0.7f, 0.32f)
+    // Flat and muted, so a missing cover looks like a plain tile and not a decoration.
+    return Color.hsv(h.toFloat(), 0.28f, 0.30f) to Color.hsv(h.toFloat(), 0.28f, 0.30f)
 }
 
 @Composable
@@ -103,7 +105,7 @@ fun Artwork(
     albumId: Long,
     modifier: Modifier = Modifier,
     size: Int = 256,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(6.dp),
     seed: String = "",
 ) {
     val ctx = LocalContext.current
@@ -126,7 +128,7 @@ fun Artwork(
         } else {
             Icon(
                 Icons.Rounded.MusicNote, contentDescription = null,
-                tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.fillMaxSize(0.42f),
+                tint = Color.White.copy(alpha = 0.38f), modifier = Modifier.fillMaxSize(0.4f),
             )
         }
     }
@@ -218,7 +220,7 @@ private fun SongRowContent(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(Color.Black.copy(alpha = 0.5f)),
                     contentAlignment = Alignment.Center,
                 ) { EqBars(playing, MaterialTheme.colorScheme.primary) }
@@ -260,12 +262,12 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
         if (action != null) {
             Text(
                 action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(4.dp))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
@@ -283,7 +285,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier, 
             .padding(4.dp),
     ) {
         val first = album.songs.firstOrNull()
-        Artwork(first?.id ?: -1L, album.id, Modifier.size(width - 8.dp), size = 400, shape = RoundedCornerShape(16.dp), seed = album.title)
+        Artwork(first?.id ?: -1L, album.id, Modifier.size(width - 8.dp), size = 400, shape = RoundedCornerShape(8.dp), seed = album.title)
         Spacer(Modifier.height(8.dp))
         Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
         Text(
@@ -302,7 +304,7 @@ fun SongCard(song: Song, onClick: () -> Unit, modifier: Modifier = Modifier, wid
             .clickable(onClick = onClick)
             .padding(4.dp),
     ) {
-        Artwork(song.id, song.albumId, Modifier.size(width - 8.dp), size = 400, shape = RoundedCornerShape(16.dp), seed = song.album)
+        Artwork(song.id, song.albumId, Modifier.size(width - 8.dp), size = 400, shape = RoundedCornerShape(8.dp), seed = song.album)
         Spacer(Modifier.height(8.dp))
         Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
         Text(

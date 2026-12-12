@@ -97,7 +97,7 @@ private fun MixTile(title: String, sub: String, icon: ImageVector, primary: Bool
     Column(
         modifier
             .heightIn(min = 124.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(18.dp),

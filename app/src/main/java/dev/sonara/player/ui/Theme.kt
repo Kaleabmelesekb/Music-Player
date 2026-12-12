@@ -21,20 +21,20 @@ import androidx.compose.ui.unit.sp
 import dev.sonara.player.data.Settings
 
 val Accents = listOf(
-    0xFFFF4D6D.toInt(), // coral
-    0xFFFF8A3D.toInt(), // tangerine
-    0xFFFFC53D.toInt(), // sun
-    0xFF3DDC97.toInt(), // mint
-    0xFF22D3EE.toInt(), // cyan
-    0xFF5B8CFF.toInt(), // blue
-    0xFF8B5CF6.toInt(), // violet
-    0xFFEC4899.toInt(), // pink
+    0xFFE5484D.toInt(), // red
+    0xFFF76B15.toInt(), // orange
+    0xFFE5A50A.toInt(), // amber
+    0xFF46A758.toInt(), // green
+    0xFF12A594.toInt(), // teal
+    0xFF3E8BFF.toInt(), // blue
+    0xFF8E6FD8.toInt(), // violet
+    0xFFD6409F.toInt(), // magenta
 )
 
 private val SonaraTypography = Typography(
-    headlineLarge = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 38.sp),
-    headlineMedium = TextStyle(fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
-    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.3).sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
     titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
     titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
@@ -46,11 +46,11 @@ private val SonaraTypography = Typography(
 )
 
 private val SonaraShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(16.dp),
 )
 
 @Composable
@@ -68,7 +68,7 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
         if (dark && settings.themeMode == 3) base.copy(background = Color.Black, surface = Color.Black) else base
     } else if (dark) {
         val amoled = settings.themeMode == 3
-        val bg = if (amoled) Color.Black else Color(0xFF0B0B12)
+        val bg = if (amoled) Color.Black else Color(0xFF0F0F0F)
         darkColorScheme(
             primary = accent,
             onPrimary = onAccent,
@@ -77,18 +77,18 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
             secondary = accent,
             tertiary = accent,
             background = bg,
-            onBackground = Color(0xFFF2F1F7),
+            onBackground = Color(0xFFEDEDED),
             surface = bg,
-            onSurface = Color(0xFFF2F1F7),
-            surfaceVariant = Color(0xFF1B1B26),
-            onSurfaceVariant = Color(0xFFA9A8B8),
+            onSurface = Color(0xFFEDEDED),
+            surfaceVariant = Color(0xFF1F1F1F),
+            onSurfaceVariant = Color(0xFF9E9E9E),
             surfaceContainerLowest = bg,
-            surfaceContainerLow = if (amoled) Color(0xFF0A0A0A) else Color(0xFF111119),
-            surfaceContainer = if (amoled) Color(0xFF111111) else Color(0xFF161620),
-            surfaceContainerHigh = if (amoled) Color(0xFF181818) else Color(0xFF1D1D29),
-            surfaceContainerHighest = if (amoled) Color(0xFF202020) else Color(0xFF252533),
-            outline = Color(0xFF3A3A4B),
-            outlineVariant = Color(0xFF2A2A38),
+            surfaceContainerLow = if (amoled) Color(0xFF0A0A0A) else Color(0xFF141414),
+            surfaceContainer = if (amoled) Color(0xFF111111) else Color(0xFF191919),
+            surfaceContainerHigh = if (amoled) Color(0xFF181818) else Color(0xFF202020),
+            surfaceContainerHighest = if (amoled) Color(0xFF202020) else Color(0xFF2A2A2A),
+            outline = Color(0xFF3D3D3D),
+            outlineVariant = Color(0xFF2B2B2B),
         )
     } else {
         lightColorScheme(
@@ -98,19 +98,19 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
             onPrimaryContainer = Color(0xFF1A1020),
             secondary = accent,
             tertiary = accent,
-            background = Color(0xFFFAF9FD),
-            onBackground = Color(0xFF15131C),
-            surface = Color(0xFFFAF9FD),
-            onSurface = Color(0xFF15131C),
-            surfaceVariant = Color(0xFFEDEBF4),
-            onSurfaceVariant = Color(0xFF5E5C6B),
+            background = Color(0xFFF7F6F3),
+            onBackground = Color(0xFF161616),
+            surface = Color(0xFFF7F6F3),
+            onSurface = Color(0xFF161616),
+            surfaceVariant = Color(0xFFECEAE6),
+            onSurfaceVariant = Color(0xFF5F5E5A),
             surfaceContainerLowest = Color.White,
-            surfaceContainerLow = Color(0xFFF4F2F9),
-            surfaceContainer = Color(0xFFEFEDF5),
-            surfaceContainerHigh = Color(0xFFE9E6F1),
-            surfaceContainerHighest = Color(0xFFE2DFEC),
-            outline = Color(0xFFB9B6C6),
-            outlineVariant = Color(0xFFD9D6E4),
+            surfaceContainerLow = Color(0xFFF1F0EC),
+            surfaceContainer = Color(0xFFEBE9E5),
+            surfaceContainerHigh = Color(0xFFE5E3DF),
+            surfaceContainerHighest = Color(0xFFDEDBD6),
+            outline = Color(0xFFB8B5AF),
+            outlineVariant = Color(0xFFD8D5CF),
         )
     }
     MaterialTheme(colorScheme = scheme, typography = SonaraTypography, shapes = SonaraShapes, content = content)

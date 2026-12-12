@@ -347,7 +347,7 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                                 .width(200.dp)
                                 .combinedClick { VideoActivity.start(ctx, continueList, continueList.indexOf(v)) },
                         ) {
-                            VideoThumb(v, Modifier.fillMaxWidth().height(112.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(16.dp))
+                            VideoThumb(v, Modifier.fillMaxWidth().height(112.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(8.dp))
                             Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
                             Text(
                                 "${fmtTime(positions[v.id] ?: 0L)} of ${fmtTime(v.durationMs)}", style = MaterialTheme.typography.bodySmall,
@@ -495,11 +495,11 @@ private fun VideoCollection(
                 val selected = v.id in selection.ids
                 Column(
                     Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(onClick = { open(v) }, onLongClick = { selection.toggle(v.id) }),
                 ) {
                     VideoThumb(
-                        v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), positions[v.id] ?: 0L, v.id in watched, RoundedCornerShape(14.dp),
+                        v, Modifier.fillMaxWidth().aspectRatio(16f / 9f), positions[v.id] ?: 0L, v.id in watched, RoundedCornerShape(8.dp),
                         selected = selected, isNew = v.dateAdded > newSince && v.id !in watched && (positions[v.id] ?: 0L) == 0L,
                     )
                     Text(
@@ -529,7 +529,7 @@ private fun VideoCollection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     VideoThumb(
-                        v, Modifier.width(136.dp).height(77.dp), positions[v.id] ?: 0L, v.id in watched, RoundedCornerShape(12.dp),
+                        v, Modifier.width(136.dp).height(77.dp), positions[v.id] ?: 0L, v.id in watched, RoundedCornerShape(6.dp),
                         selected = selected, isNew = v.dateAdded > newSince && v.id !in watched && (positions[v.id] ?: 0L) == 0L,
                     )
                     Spacer(Modifier.width(14.dp))

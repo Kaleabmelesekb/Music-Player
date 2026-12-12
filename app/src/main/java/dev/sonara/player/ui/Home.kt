@@ -81,7 +81,7 @@ fun HomeScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                                 .width(190.dp)
                                 .clickable { VideoActivity.start(ctx, continueVideos, continueVideos.indexOf(v)) },
                         ) {
-                            VideoThumb(v, Modifier.fillMaxWidth().height(107.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(16.dp))
+                            VideoThumb(v, Modifier.fillMaxWidth().height(107.dp), positions[v.id] ?: 0L, false, RoundedCornerShape(8.dp))
                             Text(v.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp, start = 2.dp))
                             Text(
                                 "${fmtTime((positions[v.id] ?: 0L))} of ${fmtTime(v.durationMs)}", style = MaterialTheme.typography.bodySmall,
@@ -137,7 +137,7 @@ private fun QuickTile(label: String, icon: androidx.compose.ui.graphics.vector.I
     val fg = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
     Row(
         modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 18.dp),

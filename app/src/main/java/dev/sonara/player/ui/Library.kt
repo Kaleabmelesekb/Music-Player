@@ -204,7 +204,7 @@ private fun AlbumsPage(vm: MusicViewModel) {
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Artwork(a.songs.firstOrNull()?.id ?: -1L, a.id, Modifier.size(60.dp), 200, RoundedCornerShape(14.dp), a.title)
+                        Artwork(a.songs.firstOrNull()?.id ?: -1L, a.id, Modifier.size(60.dp), 200, RoundedCornerShape(8.dp), a.title)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(a.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -251,7 +251,7 @@ private fun ArtistsPage(vm: MusicViewModel) {
 private fun SmartTile(icon: ImageVector, title: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(14.dp),
@@ -317,7 +317,7 @@ private fun PlaylistsPage(vm: MusicViewModel) {
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(first?.id ?: -1L, first?.albumId ?: -1L, Modifier.size(56.dp), 200, RoundedCornerShape(14.dp), p.name)
+                Artwork(first?.id ?: -1L, first?.albumId ?: -1L, Modifier.size(56.dp), 200, RoundedCornerShape(8.dp), p.name)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -346,7 +346,7 @@ private fun FoldersPage(vm: MusicViewModel) {
                 Box(
                     Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Rounded.Folder, null, tint = MaterialTheme.colorScheme.primary) }
