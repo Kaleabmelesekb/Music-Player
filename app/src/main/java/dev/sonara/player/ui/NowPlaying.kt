@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -123,6 +125,15 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     val song = vm.song(ui.currentId)
     val position by rememberPlayerPosition(ui)
     var showLyrics by remember { mutableStateOf(false) }
+    var lyricsFull by remember { mutableStateOf(false) }
+    if (!showLyrics && lyricsFull) lyricsFull = false
+    androidx.activity.compose.BackHandler(enabled = lyricsFull) { lyricsFull = false }
+    val screenView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(lyricsFull) {
+        val before = screenView.keepScreenOn
+        if (lyricsFull) screenView.keepScreenOn = true
+        onDispose { if (lyricsFull) screenView.keepScreenOn = before }
+    }
 
     // Colours lifted from the cover; they fade into each other when the song changes.
     val extracted by produceState<Pair<Int, Int>?>(null, ui.currentId, ui.albumId, settings.albumColors) {
@@ -197,7 +208,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // top bar
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!lyricsFull) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { vm.nowPlayingOpen = false }) { Icon(Icons.Rounded.KeyboardArrowDown, "Close", Modifier.size(32.dp)) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("PLAYING FROM", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Color.White.copy(alpha = 0.6f))
@@ -213,13 +224,14 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                     Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
                         if (lyricsMode) {
-                            LyricsArea(vm, ui.currentId, position, onClose = { showLyrics = false })
+                            LyricsArea(vm, ui.currentId, position, lyricsFull, onToggleFull = { lyricsFull = !lyricsFull }, onClose = { showLyrics = false })
                         } else {
                             ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f, onTap = { showLyrics = true }) { vm.toggleFavorite(ui.currentId) }
                         }
                     }
                 }
 
+                if (!lyricsFull) {
                 if (spectrumOn) {
                     Spectrum(Modifier.fillMaxWidth().height(36.dp), accent)
                     Spacer(Modifier.height(8.dp))
@@ -332,6 +344,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     IconButton(onClick = { vm.queueOpen = true }) {
                         Icon(Icons.Rounded.QueueMusic, "Queue", tint = Color.White.copy(alpha = 0.8f))
                     }
+                }
                 }
             }
         }
@@ -469,7 +482,7 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale
 
 /** Lyrics where the cover was, with the small row of controls under them. Tap the cover to get here, the cross to leave. */
 @Composable
-private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, onClose: () -> Unit) {
+private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, full: Boolean, onToggleFull: () -> Unit, onClose: () -> Unit) {
     val song = vm.song(songId)
     var sizeStep by remember { mutableIntStateOf(PlayerHub.store.getInt("lyr_size", 1).coerceIn(0, 3)) }
     var searching by remember { mutableStateOf(false) }
@@ -489,6 +502,9 @@ private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, onClo
             if (song != null) {
                 LyricButton("Edit lyrics", { vm.lyricsEditSong = song }) { Text("Edit", fontSize = 14.sp) }
                 LyricButton("Search for lyrics", { searching = true }) { Text("Search", fontSize = 14.sp) }
+            }
+            LyricButton(if (full) "Exit full screen" else "Full screen", onToggleFull) {
+                Icon(if (full) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, null, Modifier.size(20.dp))
             }
         }
     }
