@@ -345,7 +345,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
         QuickAction("night", "Night Mode", Icons.Rounded.NightsStay, night) { night = !night },
         QuickAction("customise", "Customise Items", Icons.Rounded.Edit) { open("customise") },
         QuickAction("shuffle", "Shuffle", Icons.Rounded.Shuffle, ui.shuffle) {
-            player.shuffleModeEnabled = !player.shuffleModeEnabled
+            PlayerHub.setShuffle(!player.shuffleModeEnabled, save = false)
             hud = Hud.Message(if (player.shuffleModeEnabled) "Shuffle on" else "Shuffle off")
         },
         QuickAction("mute", "Mute", if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, muted) {

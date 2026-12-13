@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -519,6 +520,45 @@ object PlayerHub {
         refresh()
     }
 
+    /**
+     * Makes a shuffle order that starts at the song playing now. The player's own order is random with the playing song
+     * anywhere in it, so "next" could have nowhere to go and the music stopped after a few songs.
+     * [nextUp] are queue positions that must come right after the playing song; with [keepHistory] the songs already
+     * played in this order stay behind it, so "previous" still works.
+     */
+    private fun reshuffle(nextUp: List<Int> = emptyList(), keepHistory: Boolean = true) {
+        if (!player.shuffleModeEnabled) return
+        val tl = player.currentTimeline
+        val n = tl.windowCount
+        if (n == 0) return
+        val cur = player.currentMediaItemIndex.coerceIn(0, n - 1)
+        val used = BooleanArray(n)
+        val order = ArrayList<Int>(n)
+        if (keepHistory) {
+            val before = ArrayList<Int>()
+            var i = tl.getPreviousWindowIndex(cur, Player.REPEAT_MODE_OFF, true)
+            while (i != C.INDEX_UNSET && i in 0 until n && !used[i] && i != cur) {
+                used[i] = true
+                before.add(i)
+                i = tl.getPreviousWindowIndex(i, Player.REPEAT_MODE_OFF, true)
+            }
+            order.addAll(before.asReversed())
+        }
+        used[cur] = true
+        order.add(cur)
+        for (i in nextUp) if (i in 0 until n && !used[i]) { used[i] = true; order.add(i) }
+        val rest = (0 until n).filter { !used[it] }.shuffled()
+        order.addAll(rest)
+        player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.toIntArray(), System.nanoTime()))
+    }
+
+    /** Shuffle on or off for whatever is playing, with a sound order when it goes on. [save] keeps it for the next start. */
+    fun setShuffle(on: Boolean, save: Boolean = true) {
+        player.shuffleModeEnabled = on
+        if (save) store.putBool("shuffle", on)
+        if (on) reshuffle(keepHistory = false)
+    }
+
     fun playSongs(songs: List<Song>, startIndex: Int, shuffle: Boolean = false, from: String = "") {
         if (songs.isEmpty()) return
         beginMusic()
@@ -526,6 +566,7 @@ object PlayerHub {
         player.shuffleModeEnabled = shuffle
         store.putBool("shuffle", shuffle)
         player.setMediaItems(songs.map { it.toMediaItem() }, startIndex.coerceIn(0, songs.lastIndex), 0L)
+        reshuffle(keepHistory = false)
         player.prepare()
         player.play()
         ensureService()
@@ -560,6 +601,7 @@ object PlayerHub {
     fun jumpTo(index: Int) {
         if (index !in 0 until player.mediaItemCount) return
         player.seekTo(index, 0L)
+        reshuffle(keepHistory = false)
         player.play()
         ensureService()
     }
@@ -569,7 +611,9 @@ object PlayerHub {
             playSongs(listOf(song), 0, from = "Queue")
             return
         }
-        player.addMediaItem(player.currentMediaItemIndex + 1, song.toMediaItem())
+        val at = player.currentMediaItemIndex + 1
+        player.addMediaItem(at, song.toMediaItem())
+        reshuffle(nextUp = listOf(at))
     }
 
     fun addToQueue(songs: List<Song>) {
@@ -579,6 +623,7 @@ object PlayerHub {
             return
         }
         player.addMediaItems(songs.map { it.toMediaItem() })
+        reshuffle()
     }
 
     fun removeAt(index: Int) {
@@ -590,6 +635,7 @@ object PlayerHub {
         if (index == cur || index !in 0 until player.mediaItemCount) return
         val target = if (index > cur) cur + 1 else cur
         player.moveMediaItem(index, target)
+        reshuffle(nextUp = listOf(target))
     }
 
     fun clearQueue() {
@@ -729,8 +775,7 @@ object PlayerHub {
     }
 
     fun toggleShuffle() {
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
-        store.putBool("shuffle", player.shuffleModeEnabled)
+        setShuffle(!player.shuffleModeEnabled)
     }
 
     fun cycleRepeat() {
@@ -819,6 +864,7 @@ object PlayerHub {
         beginMusic()
         val idx = store.getInt("q_idx", 0).coerceIn(0, items.lastIndex)
         player.setMediaItems(items, idx, store.getLong("q_pos", 0L))
+        reshuffle(keepHistory = false)
         player.prepare()
         player.pause()
     }
