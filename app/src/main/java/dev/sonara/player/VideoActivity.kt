@@ -122,8 +122,7 @@ class VideoActivity : ComponentActivity() {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Throwable) {
             }
-            val id = currentVideoId()
-            if (id != null) PlayerHub.store.putString("sub_$id", uri.toString())
+            currentSubKey()?.let { PlayerHub.store.putString(it, uri.toString()) }
             loadSubtitle(uri, select = true)
         }
     }
@@ -161,7 +160,7 @@ class VideoActivity : ComponentActivity() {
         hideBars()
 
         attachEnhancer(player.audioSessionId)
-        restoreSubtitleFor(currentVideoId())
+        restoreSubtitleFor(currentSubKey())
         registerPipReceiver()
 
         setContent {
@@ -221,6 +220,16 @@ class VideoActivity : ComponentActivity() {
         return listOf(item) to 0
     }
 
+    /** Where this video's subtitle is remembered: by library id, or by address for a file opened from elsewhere or a stream. */
+    private fun subKeyOf(item: MediaItem?): String? {
+        item ?: return null
+        PlayerHub.videoIdOf(item.mediaId)?.let { return "sub_$it" }
+        val uri = item.localConfiguration?.uri?.toString() ?: return null
+        return "sub_u" + Integer.toHexString(uri.hashCode())
+    }
+
+    private fun currentSubKey(): String? = subKeyOf(player.currentMediaItem)
+
     fun currentVideoId(): Long? = player.currentMediaItem?.mediaId?.let { PlayerHub.videoIdOf(it) }
 
     // -- resume points and errors ----------------------------------------------------------------------------
@@ -231,13 +240,16 @@ class VideoActivity : ComponentActivity() {
             if (player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO)) {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false).build()
             }
-            val id = mediaItem?.mediaId?.let { PlayerHub.videoIdOf(it) } ?: return
-            val saved = PlayerHub.store.videoPosition(id)
-            if (saved > 5_000L && player.currentPosition < 2_000L) player.seekTo(saved)
+            // A different video starts with none of the last one's subtitles, whatever kind of video it is.
             externalSubs.clear()
             activeExternal = -1
             subtitleDelayMs = 0L
-            restoreSubtitleFor(id)
+            val id = mediaItem?.mediaId?.let { PlayerHub.videoIdOf(it) }
+            if (id != null) {
+                val saved = PlayerHub.store.videoPosition(id)
+                if (saved > 5_000L && player.currentPosition < 2_000L) player.seekTo(saved)
+            }
+            restoreSubtitleFor(subKeyOf(mediaItem))
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -418,9 +430,9 @@ class VideoActivity : ComponentActivity() {
 
     fun pickSubtitle() = subtitlePicker.launch(arrayOf("*/*"))
 
-    private fun restoreSubtitleFor(id: Long?) {
-        id ?: return
-        val saved = PlayerHub.store.getString("sub_$id", "")
+    private fun restoreSubtitleFor(key: String?) {
+        key ?: return
+        val saved = PlayerHub.store.getString(key, "")
         if (saved.isNotBlank()) {
             try {
                 loadSubtitle(Uri.parse(saved), select = true, quiet = true)
@@ -469,7 +481,7 @@ class VideoActivity : ComponentActivity() {
         val file = java.io.File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
         file.writeBytes(bytes)
         val uri = Uri.fromFile(file)
-        currentVideoId()?.let { PlayerHub.store.putString("sub_$it", uri.toString()) }
+        currentSubKey()?.let { PlayerHub.store.putString(it, uri.toString()) }
         externalSubs.removeAll { it.name == name }
         externalSubs.add(ExternalSub(name, uri, cues))
         selectExternal(externalSubs.lastIndex)

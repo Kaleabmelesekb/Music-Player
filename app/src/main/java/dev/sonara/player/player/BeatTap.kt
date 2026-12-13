@@ -88,6 +88,7 @@ class SonaraRenderersFactory(context: Context) : NextRenderersFactory(context) {
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .setAudioTrackBufferSizeProvider(sizes)
+            .setAudioProcessors(arrayOf<androidx.media3.common.audio.AudioProcessor>(StudioProcessor()))
             .build()
         return BeatSink(base)
     }

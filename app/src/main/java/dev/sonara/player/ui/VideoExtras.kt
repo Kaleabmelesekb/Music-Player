@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -424,6 +425,27 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
             } else {
                 Text("Not on this phone", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
             }
+            val st by dev.sonara.player.player.Studio.state.collectAsState()
+            PanelHeading("Studio equalizer")
+            ChipRow(
+                listOf("Off") + dev.sonara.player.player.Studio.eqPresets.map { it.name },
+                if (!st.eqOn) 0 else dev.sonara.player.player.Studio.eqPresetIndex(st) + 1,
+            ) { i ->
+                if (i == 0) dev.sonara.player.player.Studio.update { it.copy(eqOn = false) }
+                else dev.sonara.player.player.Studio.pickEq(dev.sonara.player.player.Studio.eqPresets[i - 1])
+            }
+            PanelHeading("Studio reverb")
+            ChipRow(listOf("Off") + dev.sonara.player.player.Studio.rooms.map { it.name }, if (!st.reverbOn) 0 else -1) { i ->
+                if (i == 0) dev.sonara.player.player.Studio.update { it.copy(reverbOn = false) }
+                else dev.sonara.player.player.Studio.pickRoom(dev.sonara.player.player.Studio.rooms[i - 1])
+            }
+            if (st.reverbOn) {
+                Text("Mix  ${(st.mix * 100).roundToInt()}%", color = Color.White, fontSize = 15.sp)
+                ThinSlider(value = st.mix, onValueChange = { v -> dev.sonara.player.player.Studio.update { it.copy(mix = v) } }, valueRange = 0f..1f)
+                Text("Decay  %.1f s".format(st.decay), color = Color.White, fontSize = 15.sp)
+                ThinSlider(value = st.decay, onValueChange = { v -> dev.sonara.player.player.Studio.update { it.copy(decay = v) } }, valueRange = 0.2f..8f)
+            }
+            Text("More controls in Settings → Sound.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
             TextButton(onClick = { fx.reset() }) { Text("Reset") }
         }
     }

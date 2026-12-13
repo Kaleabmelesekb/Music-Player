@@ -361,6 +361,7 @@ object PlayerHub {
         appContext = context.applicationContext
         store = Store(appContext)
         effects = Effects(store)
+        Studio.init(store)
         // The FFmpeg extension is tried after the phone's own decoders, so it only steps in for sound the phone
         // cannot play (AC3, E-AC3, DTS, TrueHD, and so on), the most common reason a video plays without audio.
         decoderMode = store.getInt("decoder", 1)

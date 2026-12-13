@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import dev.sonara.player.player.PlayerHub
+import dev.sonara.player.player.Studio
+import dev.sonara.player.player.StudioDsp
 import kotlin.math.roundToInt
 
 @Composable
@@ -59,6 +61,11 @@ fun EqualizerScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             Text("Sound", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             TextButton(onClick = { fx.reset() }, enabled = eq.available) { Text("Reset") }
         }
+
+        StudioEqCard()
+        Spacer(Modifier.height(14.dp))
+        StudioReverbCard()
+        Spacer(Modifier.height(14.dp))
 
         if (!eq.available) {
             EmptyState(
@@ -175,7 +182,8 @@ private fun BandSlider(level: Int, min: Int, max: Int, label: String, enabled: B
     val fill = if (enabled) SliderBlue else MaterialTheme.colorScheme.outline
     val thumb = fill
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(52.dp)) {
-        Text("${if (level > 0) "+" else ""}${level / 100}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (level % 100 == 0) "${if (level > 0) "+" else ""}${level / 100}" else "%+.1f".format(level / 100f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Canvas(
             Modifier
                 .weight(1f)
@@ -215,5 +223,98 @@ private fun BandSlider(level: Int, min: Int, max: Int, label: String, enabled: B
             drawCircle(thumb, radius = 6.dp.toPx(), center = Offset(cx, y))
         }
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun hzLabel(hz: Float) = if (hz >= 1000f) "${(hz / 1000f).toString().removeSuffix(".0")}k" else hz.toInt().toString()
+
+@Composable
+private fun StudioSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, text: String, enabled: Boolean, onChange: (Float) -> Unit) {
+    Column(Modifier.padding(top = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        ThinSlider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range, enabled = enabled)
+    }
+}
+
+/** Ten bands an octave apart, in half-decibel steps, applied to everything Sonara plays. */
+@Composable
+private fun StudioEqCard() {
+    val s by Studio.state.collectAsStateWithLifecycle()
+    Card(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Studio equalizer", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "10 bands, ±12 dB in half-dB steps. Music and video.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = s.eqOn, onCheckedChange = { on -> Studio.update { it.copy(eqOn = on) } })
+            }
+            Spacer(Modifier.height(8.dp))
+            val current = Studio.eqPresetIndex(s)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                itemsIndexed(Studio.eqPresets) { i, p ->
+                    FilterChip(selected = s.eqOn && current == i, onClick = { Studio.pickEq(p) }, label = { Text(p.name) })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().height(220.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                StudioDsp.BANDS_HZ.forEachIndexed { i, hz ->
+                    BandSlider(
+                        level = (s.gains[i] * 100).roundToInt(), min = -1200, max = 1200, label = hzLabel(hz), enabled = s.eqOn,
+                        onChange = { Studio.setBand(i, (it / 50f).roundToInt() * 0.5f) },
+                    )
+                }
+            }
+            StudioSlider("Preamp", s.preampDb, -12f..12f, "%+.1f dB".format(s.preampDb), s.eqOn) {
+                Studio.update { st -> st.copy(preampDb = (it * 2).roundToInt() / 2f) }
+            }
+            TextButton(onClick = { Studio.resetEq() }) { Text("Reset curve") }
+        }
+    }
+}
+
+/** A Freeverb-style room with the controls a studio reverb has: pre-delay, size, decay, damping, low cut and width. */
+@Composable
+private fun StudioReverbCard() {
+    val s by Studio.state.collectAsStateWithLifecycle()
+    Card(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Studio reverb", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Rooms, plates and halls for everything you play.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = s.reverbOn, onCheckedChange = { on -> Studio.update { it.copy(reverbOn = on) } })
+            }
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                itemsIndexed(Studio.rooms) { _, r ->
+                    FilterChip(selected = false, onClick = { Studio.pickRoom(r) }, label = { Text(r.name) })
+                }
+            }
+            val on = s.reverbOn
+            StudioSlider("Mix", s.mix, 0f..1f, "${(s.mix * 100).roundToInt()}%", on) { v -> Studio.update { it.copy(mix = v) } }
+            StudioSlider("Size", s.size, 0.5f..2f, "%.2fx".format(s.size), on) { v -> Studio.update { it.copy(size = v) } }
+            StudioSlider("Decay", s.decay, 0.2f..8f, "%.1f s".format(s.decay), on) { v -> Studio.update { it.copy(decay = v) } }
+            StudioSlider("Pre-delay", s.preDelayMs, 0f..120f, "${s.preDelayMs.roundToInt()} ms", on) { v -> Studio.update { it.copy(preDelayMs = v.roundToInt().toFloat()) } }
+            StudioSlider("Damping", s.damping, 0f..1f, "${(s.damping * 100).roundToInt()}%", on) { v -> Studio.update { it.copy(damping = v) } }
+            StudioSlider("Low cut", s.lowCutHz, 20f..600f, "${s.lowCutHz.roundToInt()} Hz", on) { v -> Studio.update { it.copy(lowCutHz = v.roundToInt().toFloat()) } }
+            StudioSlider("Width", s.width, 0f..1f, "${(s.width * 100).roundToInt()}%", on) { v -> Studio.update { it.copy(width = v) } }
+        }
     }
 }
