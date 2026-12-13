@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
@@ -83,6 +84,8 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             SwitchRow("Colours from the cover", "Tint the player and the whole app with the playing song's artwork.", s.albumColors) { v -> vm.updateSettings { it.copy(albumColors = v) } }
         }
 
+        Group("Appearance") { AppearanceSettings() }
+
         Group("Library") {
             Label("Hide tracks shorter than")
             Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -118,6 +121,18 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         }
 
         Group("Sound") {
+            Row(
+                Modifier.fillMaxWidth().clickable { vm.go(dev.sonara.player.Route.Equalizer) }.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Studio equalizer and reverb", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "10 precise bands and room reverb with size, decay, pre-delay and more.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             SwitchRow("Skip silence", "Jumps over silent stretches, handy for podcasts and live recordings.", s.skipSilence) { v ->
                 vm.updateSettings { it.copy(skipSilence = v) }
             }
@@ -228,5 +243,71 @@ fun BounceControl(vm: MusicViewModel) {
             "The cover on Now Playing swells with the kick and low bass. Needs the microphone permission, because Android only lets apps read the sound that way.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Your own picture behind the app, and the finer touches: text size, font, corners, cover shape. */
+@Composable
+private fun AppearanceSettings() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            if (!Look.setPicture(ctx, uri)) android.widget.Toast.makeText(ctx, "Could not use that picture", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable { pick.launch("image/*") }.padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(if (Look.hasPicture) "Change background picture" else "Background picture", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Choose any picture from your phone to sit behind the whole app.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (Look.hasPicture) TextButton(onClick = { Look.clearPicture(ctx) }) { Text("Remove") }
+    }
+    if (Look.hasPicture) {
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Text(
+                if (android.os.Build.VERSION.SDK_INT >= 31) "Blur  ${Look.blur.v}" else "Blur  (needs Android 12 or newer)",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            ThinSlider(
+                value = Look.blur.v / 30f, onValueChange = { Look.blur.v = (it * 30).roundToInt() },
+                enabled = android.os.Build.VERSION.SDK_INT >= 31,
+            )
+            Text("Darken  ${Look.dim.v}%", style = MaterialTheme.typography.bodyLarge)
+            ThinSlider(value = Look.dim.v / 90f, onValueChange = { Look.dim.v = (it * 90).roundToInt() })
+        }
+        SwitchRow("Accent from the picture", "Colour buttons and highlights to match it. Overrides the accent above.", Look.accentFromPicture.v) { Look.accentFromPicture.v = it }
+    }
+    Label("Text size")
+    ChipsRow(listOf(90 to "Small", 100 to "Normal", 115 to "Large", 130 to "Huge"), Look.textScale.v) { Look.textScale.v = it }
+    Label("Font")
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        androidx.compose.foundation.lazy.itemsIndexed(SubFonts.names) { i, name ->
+            FilterChip(
+                selected = Look.font.v == i, onClick = { Look.font.v = i },
+                label = { Text(name, fontFamily = SubFonts.family(i)) },
+            )
+        }
+    }
+    Label("Corners")
+    ChipsRow(listOf(0 to "Sharp", 1 to "Normal", 2 to "Round", 3 to "Pill"), Look.corners.v) { Look.corners.v = it }
+    Label("Cover on Now Playing")
+    ChipsRow(listOf(0 to "Rounded", 3 to "Soft", 1 to "Circle", 2 to "Square"), Look.coverShape.v) { Look.coverShape.v = it }
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun ChipsRow(items: List<Pair<Int, String>>, selected: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { (v, name) -> FilterChip(selected = selected == v, onClick = { onPick(v) }, label = { Text(name) }) }
     }
 }

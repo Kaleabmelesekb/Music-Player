@@ -108,12 +108,14 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
     // Tablets, foldables and phones on their side: the tabs move to a rail on the left and the lists get room.
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     Box(Modifier.fillMaxSize()) {
-        if (settings.albumColors) {
+        if (Look.hasPicture) {
+            PictureBackdrop(Modifier.fillMaxSize())
+        } else if (settings.albumColors) {
             SoftBackdrop(palette, androidx.compose.ui.graphics.Color(settings.accent), darkTheme, settings.themeMode == 3, Modifier.fillMaxSize())
         }
         Scaffold(
             contentColor = MaterialTheme.colorScheme.onBackground,
-            containerColor = if (settings.albumColors) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
+            containerColor = if (settings.albumColors || Look.hasPicture) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
             bottomBar = { BottomArea(vm, showTabs = !wide) },
         ) { pad ->
             val route = vm.stack.lastOrNull()

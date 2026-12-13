@@ -445,7 +445,7 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
                 Text("Decay  %.1f s".format(st.decay), color = Color.White, fontSize = 15.sp)
                 ThinSlider(value = st.decay, onValueChange = { v -> dev.sonara.player.player.Studio.update { it.copy(decay = v) } }, valueRange = 0.2f..8f)
             }
-            Text("More controls in Settings → Sound.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+            Text("Every control: Now Playing menu → Equalizer.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
             TextButton(onClick = { fx.reset() }) { Text("Reset") }
         }
     }

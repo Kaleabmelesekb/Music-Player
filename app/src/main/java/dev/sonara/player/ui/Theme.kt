@@ -45,12 +45,23 @@ private val SonaraTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.6.sp),
 )
 
-private val SonaraShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(12.dp),
-    extraLarge = RoundedCornerShape(16.dp),
+private fun shapesFor(corners: Int): Shapes {
+    val m = listOf(0.2f, 1f, 1.7f, 2.6f).getOrElse(corners) { 1f }
+    return Shapes(
+        extraSmall = RoundedCornerShape((4 * m).dp),
+        small = RoundedCornerShape((6 * m).dp),
+        medium = RoundedCornerShape((8 * m).dp),
+        large = RoundedCornerShape((12 * m).dp),
+        extraLarge = RoundedCornerShape((16 * m).dp),
+    )
+}
+
+private fun Typography.withFamily(f: androidx.compose.ui.text.font.FontFamily) = copy(
+    displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
+    headlineLarge = headlineLarge.copy(fontFamily = f), headlineMedium = headlineMedium.copy(fontFamily = f), headlineSmall = headlineSmall.copy(fontFamily = f),
+    titleLarge = titleLarge.copy(fontFamily = f), titleMedium = titleMedium.copy(fontFamily = f), titleSmall = titleSmall.copy(fontFamily = f),
+    bodyLarge = bodyLarge.copy(fontFamily = f), bodyMedium = bodyMedium.copy(fontFamily = f), bodySmall = bodySmall.copy(fontFamily = f),
+    labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
 )
 
 @Composable
@@ -60,7 +71,7 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
         2 -> false
         else -> true
     }
-    val accent = Color(settings.accent)
+    val accent = Color(Look.accentOverride ?: settings.accent)
     val onAccent = if (accent.luminance() > 0.5f) Color(0xFF14101A) else Color.White
     val ctx = LocalContext.current
     val scheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= 31) {
@@ -113,5 +124,13 @@ fun SonaraTheme(settings: Settings, content: @Composable () -> Unit) {
             outlineVariant = Color(0xFFD8D5CF),
         )
     }
-    MaterialTheme(colorScheme = scheme, typography = SonaraTypography, shapes = SonaraShapes, content = content)
+    // With a picture behind the app the plain page colour steps aside; cards, sheets and bars keep theirs.
+    val finalScheme = if (Look.hasPicture) scheme.copy(background = Color.Transparent) else scheme
+    val typography = if (Look.font.v == 0) SonaraTypography else SonaraTypography.withFamily(SubFonts.family(Look.font.v))
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, density.fontScale * Look.textScale.v / 100f),
+    ) {
+        MaterialTheme(colorScheme = finalScheme, typography = typography, shapes = shapesFor(Look.corners.v), content = content)
+    }
 }

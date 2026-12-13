@@ -391,6 +391,12 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float, size: Modifier, onTap: () -> Unit, onDoubleTap: () -> Unit) {
     val scale by animateFloatAsState(if (playing) 1f else 0.88f, spring(dampingRatio = 0.6f, stiffness = 200f), label = "scale")
     var drag by remember { mutableFloatStateOf(0f) }
+    val coverShape: androidx.compose.ui.graphics.Shape = when (Look.coverShape.v) {
+        1 -> androidx.compose.foundation.shape.CircleShape
+        2 -> androidx.compose.ui.graphics.RectangleShape
+        3 -> RoundedCornerShape(28.dp)
+        else -> RoundedCornerShape(8.dp)
+    }
     Box(
         size
             .graphicsLayer {
@@ -410,9 +416,9 @@ private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean
                     onDragCancel = { drag = 0f },
                 )
             }
-            .shadow(10.dp, RoundedCornerShape(8.dp)),
+            .shadow(10.dp, coverShape),
     ) {
-        Artwork(songId, albumId, Modifier.fillMaxSize(), size = 900, shape = RoundedCornerShape(8.dp), seed = album)
+        Artwork(songId, albumId, Modifier.fillMaxSize(), size = 900, shape = coverShape, seed = album)
     }
 }
 
