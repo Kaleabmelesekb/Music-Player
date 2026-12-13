@@ -123,6 +123,7 @@ fun RouteScreen(vm: MusicViewModel, route: Route, modifier: Modifier = Modifier)
             )
         }
         is Route.VideoFolderPage -> VideoFolderScreen(vm, route.path, modifier)
+        Route.Vault -> VaultScreen(vm, modifier)
         Route.Equalizer -> EqualizerScreen(vm, modifier)
         Route.Network -> NetworkScreen(vm, modifier)
         Route.Search -> SearchScreen(vm, modifier)

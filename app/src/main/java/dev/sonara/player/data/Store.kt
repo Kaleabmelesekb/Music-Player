@@ -34,6 +34,11 @@ class Store(context: Context) {
     // -- settings --------------------------------------------------------------------------------------------
 
     fun loadSettings(): Settings {
+        // The first beat-bounce amount was 60. The new starting point is 25, applied once to what is already saved.
+        if (!getBool("mig_bounce_25", false)) {
+            putInt("s_bounce", Settings().bounce)
+            putBool("mig_bounce_25", true)
+        }
         val d = Settings()
         return Settings(
             themeMode = getInt("s_theme", d.themeMode),

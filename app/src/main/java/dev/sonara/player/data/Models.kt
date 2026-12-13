@@ -106,7 +106,7 @@ data class Settings(
     val keepScreenOn: Boolean = false,
     val showVisualizer: Boolean = false,
     /** How hard the cover on Now Playing bounces to the bass, 0 (off) to 100. */
-    val bounce: Int = 60,
+    val bounce: Int = 25,
     val gridAlbums: Boolean = true,
     val songSort: Int = 0,
     /** Jump over silent gaps while playing. */

@@ -111,6 +111,12 @@ fun SelectionBar(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     PlayerHub.addToQueue(songs)
                     Toast.makeText(ctx, "${songs.size} songs added to the queue", Toast.LENGTH_SHORT).show()
                 })
+                DropdownMenuItem(text = { Text("Hide in private vault") }, onClick = {
+                    more = false
+                    val songs = vm.selectedSongs()
+                    vm.clearSelection()
+                    vm.withVault { vm.hideSongs(songs) }
+                })
                 DropdownMenuItem(text = { Text("Add to favorites") }, onClick = {
                     more = false
                     val songs = vm.selectedSongs()

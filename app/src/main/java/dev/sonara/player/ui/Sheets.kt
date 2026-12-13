@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -82,6 +83,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun Sheets(vm: MusicViewModel) {
     val access = rememberMediaAccess()
+    vm.pinCreateThen?.let { then ->
+        PinCreateDialog(
+            "Make a PIN",
+            onDone = { pin -> vm.vault.setPin(pin); vm.pinCreateThen = null; then() },
+            onDismiss = { vm.pinCreateThen = null },
+        )
+    }
     vm.tagSong?.let { TagEditorDialog(vm, access, it) }
     vm.deleteSongs?.let { DeleteSongsDialog(vm, access, it) }
     vm.actionSong?.let { SongActionsSheet(vm, it) }
@@ -150,6 +158,7 @@ private fun SongActionsSheet(vm: MusicViewModel, song: Song) {
             ActionRow(Icons.Rounded.Person, "Go to artist", {
                 close(); vm.nowPlayingOpen = false; vm.go(Route.ArtistPage(song.artist))
             })
+            ActionRow(Icons.Rounded.VisibilityOff, "Hide in private vault", { close(); vm.withVault { vm.hideSongs(listOf(song)) } })
             ActionRow(Icons.Rounded.Edit, "Edit tags", { close(); vm.tagSong = song })
             ActionRow(Icons.Rounded.DriveFileRenameOutline, "Rename", { close(); vm.renameSong = song })
             ActionRow(Icons.Rounded.Lyrics, "Lyrics", { close(); vm.lyricsEditSong = song })

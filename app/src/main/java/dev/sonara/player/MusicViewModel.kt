@@ -18,6 +18,7 @@ import dev.sonara.player.data.Genre
 import dev.sonara.player.data.MediaRepository
 import dev.sonara.player.data.Playlist
 import dev.sonara.player.data.Settings
+import dev.sonara.player.data.Vault
 import dev.sonara.player.data.Song
 import dev.sonara.player.data.SongSort
 import dev.sonara.player.data.Video
@@ -40,6 +41,7 @@ sealed interface Route {
     data class Smart(val kind: SmartKind) : Route
     data class GenrePage(val name: String) : Route
     data class VideoFolderPage(val path: String) : Route
+    data object Vault : Route
     data object Equalizer : Route
     data object Network : Route
     data object Search : Route
@@ -94,7 +96,19 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun publish(list: List<Song>) {
+    /** The private vault: what is hidden and the PIN that opens it. */
+    val vault = Vault(PlayerHub.store)
+    /** Bumped whenever something is hidden or shown again, so the vault screen redraws. */
+    var vaultVersion by mutableIntStateOf(0)
+        private set
+    private var everySong: List<Song> = emptyList()
+    private var everyVideo: List<Video> = emptyList()
+
+    private suspend fun publish(all: List<Song>) {
+        everySong = all
+        val hiddenIds = vault.songIds
+        val hiddenFolders = vault.songFolders
+        val list = if (hiddenIds.isEmpty() && hiddenFolders.isEmpty()) all else all.filter { it.id !in hiddenIds && it.folder !in hiddenFolders }
         val albums = withContext(Dispatchers.Default) { MediaRepository.albumsOf(list) }
         val artists = withContext(Dispatchers.Default) { MediaRepository.artistsOf(list, albums, lib.albumArtists.v) }
         val folders = withContext(Dispatchers.Default) { MediaRepository.foldersOf(list) }
@@ -115,7 +129,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Shows a song's new tags at once; the media database catches up on its own a moment later. */
     fun songEdited(updated: Song) {
-        viewModelScope.launch { publish(_songs.value.map { if (it.id == updated.id) updated else it }) }
+        viewModelScope.launch { publish(everySong.map { if (it.id == updated.id) updated else it }) }
     }
 
     /** The files are gone: take the songs out of the lists, playlists, favourites and the queue. */
@@ -129,7 +143,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         PlayerHub.queue().filter { it.id in gone }.map { it.index }.sortedDescending().forEach { PlayerHub.removeAt(it) }
         selected.clear()
         viewModelScope.launch {
-            publish(_songs.value.filter { it.id !in gone })
+            publish(everySong.filter { it.id !in gone })
             refresh()
         }
     }
@@ -164,14 +178,89 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         if (!hasVideoPermission || videosLoading) return
         videosLoading = true
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { MediaRepository.loadVideos(getApplication<Application>()) }
-            val folders = withContext(Dispatchers.Default) { MediaRepository.videoFoldersOf(list) }
-            _videos.value = list
-            _videoFolders.value = folders
+            val all = withContext(Dispatchers.IO) { MediaRepository.loadVideos(getApplication<Application>()) }
+            everyVideo = all
+            publishVideos()
             refreshVideoProgress()
             videosLoading = false
         }
     }
+
+    private fun publishVideos() {
+        val hiddenIds = vault.videoIds
+        val hiddenFolders = vault.videoFolders
+        val list = everyVideo.filter { it.id !in hiddenIds && it.folder !in hiddenFolders }
+        _videos.value = list
+        _videoFolders.value = MediaRepository.videoFoldersOf(list)
+    }
+
+    // -- private vault -----------------------------------------------------------------------------------------
+
+    /** Set while a PIN is being made first, because something was hidden before there was one. Runs when it is made. */
+    var pinCreateThen by mutableStateOf<(() -> Unit)?>(null)
+
+    /** Hiding needs a PIN to exist, so the person is asked to make one the first time. */
+    fun withVault(action: () -> Unit) {
+        if (vault.hasPin()) action() else pinCreateThen = action
+    }
+
+    private fun toast(msg: String) {
+        android.widget.Toast.makeText(getApplication<Application>(), msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun vaultChanged() {
+        vaultVersion++
+        publishVideos()
+        viewModelScope.launch { publish(everySong) }
+    }
+
+    fun hideSongs(songs: List<Song>) {
+        vault.songIds = vault.songIds + songs.map { it.id }
+        selected.clear()
+        vaultChanged()
+        toast(if (songs.size == 1) "Hidden. It is in the private vault now." else "${songs.size} songs hidden in the private vault")
+    }
+
+    fun hideVideos(videos: List<Video>) {
+        vault.videoIds = vault.videoIds + videos.map { it.id }
+        vaultChanged()
+        toast(if (videos.size == 1) "Hidden. It is in the private vault now." else "${videos.size} videos hidden in the private vault")
+    }
+
+    fun hideSongFolder(path: String) {
+        vault.songFolders = vault.songFolders + path
+        vaultChanged()
+        toast("Folder hidden in the private vault")
+    }
+
+    fun hideVideoFolder(path: String) {
+        vault.videoFolders = vault.videoFolders + path
+        vaultChanged()
+        toast("Folder hidden in the private vault")
+    }
+
+    fun unhideSongs(ids: Collection<Long>) { vault.songIds = vault.songIds - ids.toSet(); vaultChanged() }
+    fun unhideVideos(ids: Collection<Long>) { vault.videoIds = vault.videoIds - ids.toSet(); vaultChanged() }
+    fun unhideSongFolder(path: String) { vault.songFolders = vault.songFolders - path; vaultChanged() }
+    fun unhideVideoFolder(path: String) { vault.videoFolders = vault.videoFolders - path; vaultChanged() }
+
+    fun resetVault() { vault.reset(); vaultChanged() }
+
+    /** Songs hidden one by one (those inside a hidden folder are listed with the folder). */
+    fun vaultSongs(): List<Song> {
+        val ids = vault.songIds
+        val folders = vault.songFolders
+        return everySong.filter { it.id in ids && it.folder !in folders }.sortedBy { it.title.lowercase() }
+    }
+
+    fun vaultVideos(): List<Video> {
+        val ids = vault.videoIds
+        val folders = vault.videoFolders
+        return everyVideo.filter { it.id in ids && it.folder !in folders }.sortedBy { it.title.lowercase() }
+    }
+
+    fun vaultSongFolders(): List<Folder> = MediaRepository.foldersOf(everySong.filter { it.folder in vault.songFolders })
+    fun vaultVideoFolders(): List<VideoFolder> = MediaRepository.videoFoldersOf(everyVideo.filter { it.folder in vault.videoFolders })
 
     // -- settings --------------------------------------------------------------------------------------------
 

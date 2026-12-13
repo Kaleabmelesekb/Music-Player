@@ -45,6 +45,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Link
@@ -288,6 +290,7 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     vm.setWatched(chosen.map { it.id }, !chosen.all { it.id in watched })
                     selection.clear()
                 }) { Icon(Icons.Rounded.DoneAll, "Mark watched or unwatched") }
+                IconButton(onClick = { selection.clear(); vm.withVault { vm.hideVideos(chosen) } }) { Icon(Icons.Rounded.VisibilityOff, "Hide in private vault") }
                 IconButton(onClick = { actions.share(chosen) }) { Icon(Icons.Rounded.Share, "Share") }
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }
@@ -298,6 +301,7 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     FilterChip(selected = !showFolders || filtering, onClick = { showFolders = false }, label = { Text("All videos", maxLines = 1, softWrap = false) })
                 }
                 IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Rounded.Search, "Search videos") }
+                IconButton(onClick = { vm.go(Route.Vault) }) { Icon(Icons.Rounded.Lock, "Private vault") }
                 IconButton(onClick = { grid = !grid }) { Icon(if (grid) Icons.Rounded.ViewList else Icons.Rounded.GridView, "Switch layout") }
                 Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.Rounded.Sort, "Sort and more") }
@@ -365,7 +369,11 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 if (vm.videosLoading) Text("Looking for videos…", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else EmptyState(Icons.Rounded.Movie, "No videos found", "Videos you record or download will show up here.")
             }
-            showFolders && !filtering -> FolderList(folders, header, sort) { f -> vm.go(Route.VideoFolderPage(f.path)) }
+            showFolders && !filtering -> FolderList(
+                folders, header, sort, positions, watched,
+                onOpen = { f -> vm.go(Route.VideoFolderPage(f.path)) },
+                onHide = { f -> vm.withVault { vm.hideVideoFolder(f.path) } },
+            )
             else -> VideoCollection(
                 videos = flat, grid = grid, positions = positions, watched = watched, selection = selection,
                 header = header, empty = if (filtering) "No videos match “$query”." else null,
@@ -375,8 +383,18 @@ fun VideosScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     if (streamDialog) StreamDialog(onDismiss = { streamDialog = false })
 }
 
+/** The folder list, laid out like the Folders tab of the music side: a folder tile, the name, and what is inside. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderList(folders: List<VideoFolder>, header: @Composable () -> Unit, sort: VideoSort, onOpen: (VideoFolder) -> Unit) {
+private fun FolderList(
+    folders: List<VideoFolder>,
+    header: @Composable () -> Unit,
+    sort: VideoSort,
+    positions: Map<Long, Long>,
+    watched: Set<Long>,
+    onOpen: (VideoFolder) -> Unit,
+    onHide: (VideoFolder) -> Unit,
+) {
     val ordered = remember(folders, sort) {
         when (sort) {
             VideoSort.Newest -> folders.sortedByDescending { f -> f.videos.maxOfOrNull { it.dateAdded } ?: 0L }
@@ -385,21 +403,49 @@ private fun FolderList(folders: List<VideoFolder>, header: @Composable () -> Uni
             VideoSort.Largest -> folders.sortedByDescending { f -> f.videos.sumOf { it.size } }
         }
     }
+    val newSince = remember { System.currentTimeMillis() / 1000 - 3 * 24 * 3600 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { header() }
         items(ordered, key = { "fo-${it.path}" }) { f ->
-            Row(
-                Modifier.fillMaxWidth().combinedClick { onOpen(f) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Folder, null, tint = Color(0xFFFFC53D), modifier = Modifier.size(52.dp).padding(horizontal = 2.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${f.videos.size} videos · ${fmtSize(f.videos.sumOf { it.size })} · ${fmtTotal(f.videos.sumOf { it.durationMs })}",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            var menu by remember { mutableStateOf(false) }
+            val fresh = f.videos.count { it.dateAdded > newSince && it.id !in watched && (positions[it.id] ?: 0L) == 0L }
+            Box {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(onClick = { onOpen(f) }, onLongClick = { menu = true })
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Folder, null, tint = Color(0xFFFFC53D), modifier = Modifier.size(32.dp)) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${f.videos.size} ${if (f.videos.size == 1) "video" else "videos"} · ${fmtSize(f.videos.sumOf { it.size })} · ${fmtTotal(f.videos.sumOf { it.durationMs })}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            f.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (fresh > 0) {
+                        Text(
+                            "$fresh NEW", color = MaterialTheme.colorScheme.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Hide folder in private vault") }, onClick = { menu = false; onHide(f) })
                 }
             }
         }
@@ -432,6 +478,7 @@ fun VideoFolderScreen(vm: MusicViewModel, path: String, modifier: Modifier = Mod
                     vm.setWatched(chosen.map { it.id }, !chosen.all { it.id in watched })
                     selection.clear()
                 }) { Icon(Icons.Rounded.DoneAll, "Mark watched or unwatched") }
+                IconButton(onClick = { selection.clear(); vm.withVault { vm.hideVideos(chosen) } }) { Icon(Icons.Rounded.VisibilityOff, "Hide in private vault") }
                 IconButton(onClick = { actions.share(chosen) }) { Icon(Icons.Rounded.Share, "Share") }
                 IconButton(onClick = { actions.delete(chosen) }) { Icon(Icons.Rounded.Delete, "Delete") }
             }

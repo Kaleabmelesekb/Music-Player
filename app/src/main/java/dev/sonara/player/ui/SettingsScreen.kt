@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -132,6 +133,25 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             }
             SwitchRow("Remember long tracks", "Audiobooks, podcasts and mixes over 15 minutes resume where you stopped.", s.resumeLong) { v ->
                 vm.updateSettings { it.copy(resumeLong = v) }
+            }
+        }
+
+        Group("Privacy") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { vm.go(dev.sonara.player.Route.Vault) }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Private vault", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Hide songs, videos and folders behind a PIN.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.primary)
             }
         }
 

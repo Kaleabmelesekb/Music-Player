@@ -4,6 +4,7 @@ package dev.sonara.player.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -425,10 +428,12 @@ private fun FoldersPage(vm: MusicViewModel) {
     val folders by vm.folders.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), state = vm.listState("folders"), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(folders, key = { it.path }) { f ->
+            var menu by remember { mutableStateOf(false) }
+            Box {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { vm.go(Route.FolderPage(f.path)) }
+                    .combinedClickable(onClick = { vm.go(Route.FolderPage(f.path)) }, onLongClick = { menu = true })
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -447,6 +452,10 @@ private fun FoldersPage(vm: MusicViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Hide folder in private vault") }, onClick = { menu = false; vm.withVault { vm.hideSongFolder(f.path) } })
+            }
             }
         }
     }
