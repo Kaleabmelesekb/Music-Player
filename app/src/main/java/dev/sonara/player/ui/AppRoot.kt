@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -104,6 +105,8 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
     val palette = rememberArtPalette(playing.currentId, playing.albumId, settings.albumColors && !playing.isVideo)
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
+    // Tablets, foldables and phones on their side: the tabs move to a rail on the left and the lists get room.
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
     Box(Modifier.fillMaxSize()) {
         if (settings.albumColors) {
             SoftBackdrop(palette, androidx.compose.ui.graphics.Color(settings.accent), darkTheme, settings.themeMode == 3, Modifier.fillMaxSize())
@@ -111,11 +114,13 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
         Scaffold(
             contentColor = MaterialTheme.colorScheme.onBackground,
             containerColor = if (settings.albumColors) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
-            bottomBar = { BottomArea(vm) },
+            bottomBar = { BottomArea(vm, showTabs = !wide) },
         ) { pad ->
             val route = vm.stack.lastOrNull()
-            Box(Modifier.padding(pad).fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Row(Modifier.padding(pad).fillMaxSize()) {
+            if (wide) SideRail(vm)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize().then(if (wide) Modifier.widthIn(max = 1100.dp) else Modifier)) {
                     when {
                         !vm.hasPermission && route == null && vm.tab != 2 && vm.tab != 3 -> PermissionScreen(onRequestPermission, Modifier.fillMaxSize())
                         route != null -> RouteScreen(vm, route, Modifier.fillMaxSize())
@@ -131,6 +136,7 @@ fun AppRoot(vm: MusicViewModel, onRequestPermission: () -> Unit) {
                     }
                 }
                 if (vm.selecting) SelectionBar(vm, Modifier.align(Alignment.TopCenter))
+            }
             }
         }
 
@@ -183,7 +189,7 @@ private fun TopBar(vm: MusicViewModel) {
 
 /** The mini player and the tab bar, both flat and attached to the bottom edge. */
 @Composable
-private fun BottomArea(vm: MusicViewModel) {
+private fun BottomArea(vm: MusicViewModel, showTabs: Boolean) {
     val ui by PlayerHub.ui.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     Column(Modifier.background(colors.surfaceContainerLow).navigationBarsPadding()) {
@@ -191,7 +197,7 @@ private fun BottomArea(vm: MusicViewModel) {
             MiniPlayer(vm)
         }
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.outlineVariant))
-        Row(Modifier.fillMaxWidth()) {
+        if (showTabs) Row(Modifier.fillMaxWidth()) {
             tabs.forEachIndexed { i, t ->
                 val selected = vm.tab == i
                 Column(
@@ -208,6 +214,33 @@ private fun BottomArea(vm: MusicViewModel) {
                         color = if (selected) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** The tab bar for wide screens, standing on the left edge. */
+@Composable
+private fun SideRail(vm: MusicViewModel) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxHeight().width(84.dp).background(colors.surfaceContainerLow).padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, Alignment.Top),
+    ) {
+        tabs.forEachIndexed { i, t ->
+            val selected = vm.tab == i && vm.stack.isEmpty()
+            Column(
+                Modifier.width(72.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (selected) colors.primary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { vm.selectTab(i) }.padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(if (selected) t.on else t.off, t.label, tint = if (selected) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                Text(
+                    t.label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) colors.primary else colors.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp),
+                )
             }
         }
     }

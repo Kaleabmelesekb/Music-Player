@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -359,6 +360,23 @@ fun SubtitleStylePanel(style: SubtitleStyle, onBack: () -> Unit) {
                 ) { if (style.color == c) Box(Modifier.size(12.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))) }
             }
         }
+        Text("Font", color = Color.White, fontSize = 15.sp)
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp),
+        ) {
+            items(SubFonts.names.size) { i ->
+                val on = style.font == i
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (on) Color.White else Color.White.copy(alpha = 0.14f))
+                        .clickable { style.font = i }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(SubFonts.names[i], color = if (on) Color.Black else Color.White, fontSize = 15.sp, fontFamily = SubFonts.family(i))
+                }
+            }
+        }
         Text("Background", color = Color.White, fontSize = 15.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
             SubtitleStyle.BackgroundNames.forEachIndexed { i, name -> Pill(name, style.background == i) { style.background = i } }
@@ -368,7 +386,7 @@ fun SubtitleStylePanel(style: SubtitleStyle, onBack: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "Sample subtitle line", color = Color(style.color), fontWeight = FontWeight.SemiBold,
+                "Sample subtitle line", color = Color(style.color), fontWeight = FontWeight.SemiBold, fontFamily = SubFonts.family(style.font),
                 fontSize = (18 * style.size).coerceAtMost(40f).sp,
                 modifier = if (style.background == 1) Modifier.background(Color.Black.copy(alpha = 0.6f)) else Modifier,
             )

@@ -195,7 +195,7 @@ private fun AlbumsPage(vm: MusicViewModel) {
             },
         )
         if (!lib.albumList.v) {
-            val cols = lib.albumCols.v.coerceIn(1, 4)
+            val cols = wideCols(lib.albumCols.v.coerceIn(1, 4))
             LazyVerticalGrid(
                 GridCells.Fixed(cols), Modifier.fillMaxSize(), state = vm.gridState("albums"),
                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp),
@@ -270,7 +270,7 @@ private fun ArtistsPage(vm: MusicViewModel) {
             },
         )
         if (!lib.artistList.v) {
-            val cols = lib.artistCols.v.coerceIn(1, 4)
+            val cols = wideCols(lib.artistCols.v.coerceIn(1, 4))
             LazyVerticalGrid(
                 GridCells.Fixed(cols), Modifier.fillMaxSize(), state = vm.gridState("artists"),
                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp),

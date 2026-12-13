@@ -284,3 +284,10 @@ fun ShuffleFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Rounded.Shuffle, "Shuffle all", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(26.dp)) }
 }
+
+/** The grid size the person picked is for a phone; a wider screen fits proportionally more tiles in the same size. */
+@androidx.compose.runtime.Composable
+fun wideCols(base: Int): Int {
+    val w = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    return if (w < 600) base else (base * minOf(w, 1100) / 400f).toInt().coerceIn(base, 10)
+}

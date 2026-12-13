@@ -1,5 +1,15 @@
 package dev.sonara.player.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.roundToInt
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -184,10 +194,13 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
         Box(modifier.fillMaxSize()) {
             SoftBackdrop(palette, accent, dark = false, amoled = false, modifier = Modifier.fillMaxSize())
-            Column(
-                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            val lyricsPane: @Composable () -> Unit = {
+                LyricsArea(vm, ui.currentId, position, lyricsFull, onToggleFull = { lyricsFull = !lyricsFull }, onClose = { showLyrics = false })
+            }
+            val artPane: @Composable (Modifier) -> Unit = { m ->
+                ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f, m, onTap = { showLyrics = true }) { vm.toggleFavorite(ui.currentId) }
+            }
+            val topBar: @Composable () -> Unit = {
                 if (!lyricsFull) {
                     // top bar: back, where it is playing from, and the menu
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -245,20 +258,8 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                     }
                 }
 
-                // the cover, or the lyrics in its place
-                Box(
-                    if (showLyrics) Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp) else Modifier.fillMaxWidth().padding(top = 8.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
-                        if (lyricsMode) {
-                            LyricsArea(vm, ui.currentId, position, lyricsFull, onToggleFull = { lyricsFull = !lyricsFull }, onClose = { showLyrics = false })
-                        } else {
-                            ArtPane(ui.currentId, ui.albumId, ui.album, ui.isPlaying, bassEnv, settings.bounce / 100f, onTap = { showLyrics = true }) { vm.toggleFavorite(ui.currentId) }
-                        }
-                    }
-                }
-
+            }
+            val controls: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
                 if (!lyricsFull) {
                   // With the cover up top, the title, the seek bar and the buttons share what is left evenly.
                   Column(
@@ -334,7 +335,50 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                   }
-                  Spacer(Modifier.height(30.dp))
+                }
+            }
+            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+            // A tablet, or a phone turned on its side: the cover on the left, everything else on the right.
+            val twoPane = cfg.screenWidthDp >= 560 && cfg.screenWidthDp > cfg.screenHeightDp * 1.15f && !lyricsFull
+            if (twoPane) {
+                Row(
+                    Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                ) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxHeight().padding(vertical = 12.dp), contentAlignment = Alignment.Center,
+                    ) {
+                        val side = if (maxWidth < maxHeight) maxWidth else maxHeight
+                        Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
+                            if (lyricsMode) lyricsPane() else artPane(Modifier.size(side * 0.94f))
+                        }
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        topBar()
+                        Column(Modifier.weight(1f).fillMaxWidth().widthIn(max = 560.dp)) { controls() }
+                    }
+                }
+            } else
+            Column(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                topBar()
+
+                // the cover, or the lyrics in its place
+                Box(
+                    if (showLyrics) Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp) else Modifier.fillMaxWidth().padding(top = 8.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Crossfade(showLyrics, label = "lyrics", animationSpec = tween(250)) { lyricsMode ->
+                        if (lyricsMode) lyricsPane() else artPane(Modifier.fillMaxWidth().aspectRatio(1f))
+                    }
+                }
+
+
+                if (!lyricsFull) {
+                    controls()
+                    Spacer(Modifier.height(30.dp))
                 }
             }
         }
@@ -343,13 +387,11 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
 
 /** Big cover that breathes while playing; swipe it sideways to change song. */
 @Composable
-private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float, onTap: () -> Unit, onDoubleTap: () -> Unit) {
+private fun ArtPane(songId: Long, albumId: Long, album: String, playing: Boolean, bass: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, amount: Float, size: Modifier, onTap: () -> Unit, onDoubleTap: () -> Unit) {
     val scale by animateFloatAsState(if (playing) 1f else 0.88f, spring(dampingRatio = 0.6f, stiffness = 200f), label = "scale")
     var drag by remember { mutableFloatStateOf(0f) }
     Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
+        size
             .graphicsLayer {
                 val s = scale * (1f + bass.value * amount * 0.16f)
                 scaleX = s
@@ -418,7 +460,7 @@ private fun Spectrum(modifier: Modifier, color: Color) {
 }
 
 @Composable
-private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale: Float, onFind: () -> Unit) {
+private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale: Float, family: androidx.compose.ui.text.font.FontFamily, onFind: () -> Unit) {
     val text = vm.lyrics(songId)
     val song = vm.song(songId)
     when {
@@ -450,6 +492,7 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale
                     Text(
                         line.text.ifBlank { "♪" },
                         fontSize = (if (current) 24 else 20).times(scale).sp,
+                        fontFamily = family,
                         fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -463,7 +506,7 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale
         }
         else -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text, fontSize = (19 * scale).sp, lineHeight = (29 * scale).sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                text, fontSize = (19 * scale).sp, lineHeight = (29 * scale).sp, fontFamily = family, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 12.dp),
             )
         }
@@ -474,22 +517,75 @@ private fun LyricsPane(vm: MusicViewModel, songId: Long, positionMs: Long, scale
 @Composable
 private fun LyricsArea(vm: MusicViewModel, songId: Long, positionMs: Long, full: Boolean, onToggleFull: () -> Unit, onClose: () -> Unit) {
     val song = vm.song(songId)
-    var sizeStep by remember { mutableIntStateOf(PlayerHub.store.getInt("lyr_size", 1).coerceIn(0, 3)) }
+    // Size and place are kept as they were left. Pinch the lyrics with two fingers to resize them, drag with two to move them.
+    var zoom by remember { mutableFloatStateOf(PlayerHub.store.getFloat("lyr_zoom", 1f).coerceIn(0.6f, 2.6f)) }
+    var lift by remember { mutableFloatStateOf(PlayerHub.store.getFloat("lyr_lift", 0f)) }
+    var font by remember { mutableIntStateOf(PlayerHub.store.getInt("lyr_font", 0)) }
     var searching by remember { mutableStateOf(false) }
+    var styleMenu by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(PlayerHub.store.getInt("lyr_opts", 1) == 1) }
-    val scale = listOf(0.85f, 1f, 1.2f, 1.45f)[sizeStep]
+    val family = remember(font) { SubFonts.family(font) }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(vm, songId, positionMs, scale) { searching = true } }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val z = event.calculateZoom()
+                                val p = event.calculatePan()
+                                if (z != 1f) zoom = (zoom * z).coerceIn(0.6f, 2.6f)
+                                if (p.y != 0f) lift = (lift + p.y).coerceIn(-size.height * 0.45f, size.height * 0.45f)
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        PlayerHub.store.putFloat("lyr_zoom", zoom)
+                        PlayerHub.store.putFloat("lyr_lift", lift)
+                    }
+                },
+        ) {
+            Box(Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, lift.roundToInt()) }) {
+                LyricsPane(vm, songId, positionMs, zoom, family) { searching = true }
+            }
+        }
         if (showOptions) Row(
             Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LyricButton("Close lyrics", onClose) { Icon(Icons.Rounded.Close, null, Modifier.size(20.dp)) }
-            LyricButton("Text size", {
-                sizeStep = (sizeStep + 1) % 4
-                PlayerHub.store.putInt("lyr_size", sizeStep)
-            }) { Icon(Icons.Rounded.FormatSize, null, Modifier.size(20.dp)) }
+            Box {
+                LyricButton("Text size and font", { styleMenu = true }) { Icon(Icons.Rounded.FormatSize, null, Modifier.size(20.dp)) }
+                androidx.compose.material3.DropdownMenu(expanded = styleMenu, onDismissRequest = { styleMenu = false }) {
+                    Text(
+                        "Size ${(zoom * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { zoom = (zoom - 0.1f).coerceAtLeast(0.6f); PlayerHub.store.putFloat("lyr_zoom", zoom) }) { Text("A−") }
+                        TextButton(onClick = { zoom = (zoom + 0.1f).coerceAtMost(2.6f); PlayerHub.store.putFloat("lyr_zoom", zoom) }) { Text("A+") }
+                        TextButton(onClick = {
+                            zoom = 1f; lift = 0f
+                            PlayerHub.store.putFloat("lyr_zoom", zoom); PlayerHub.store.putFloat("lyr_lift", lift)
+                        }) { Text("Reset") }
+                    }
+                    Text(
+                        "Two fingers on the lyrics: pinch to resize, drag to move.", style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).widthIn(max = 220.dp),
+                    )
+                    SubFonts.names.forEachIndexed { i, name ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(name, fontFamily = SubFonts.family(i), color = if (i == font) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current) },
+                            onClick = { font = i; PlayerHub.store.putInt("lyr_font", i); styleMenu = false },
+                        )
+                    }
+                }
+            }
             if (song != null) {
                 LyricButton("Edit lyrics", { vm.lyricsEditSong = song }) { Text("Edit", fontSize = 14.sp) }
                 LyricButton("Search for lyrics", { searching = true }) { Text("Search", fontSize = 14.sp) }

@@ -20,7 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 
-/** MX Player's progress bar: a flat outlined rectangle filled from the left, with a thin tick where you are. */
+/** MX Player's progress bar: a flat outlined rectangle, filled from the left inside the outline. */
 @Composable
 fun FlatSeekBar(
     fraction: Float,
@@ -52,14 +52,14 @@ fun FlatSeekBar(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val h = 8.dp.toPx()
+            // A thin light outline with the played part filled inside it, edge to edge, and no knob. Like MX Player.
+            val h = 13.dp.toPx()
             val top = (size.height - h) / 2f
-            val x = size.width * fraction.coerceIn(0f, 1f)
-            drawRect(Color.White.copy(alpha = 0.10f), Offset(0f, top), Size(size.width, h))
-            drawRect(color, Offset(0f, top), Size(x, h))
-            drawRect(Color.White.copy(alpha = 0.45f), Offset(0f, top), Size(size.width, h), style = Stroke(1.dp.toPx()))
-            val tick = 3.dp.toPx()
-            drawRect(color, Offset((x - tick / 2f).coerceIn(0f, size.width - tick), top - 5.dp.toPx()), Size(tick, h + 10.dp.toPx()))
+            val line = 1.dp.toPx()
+            val inset = 2.5.dp.toPx()
+            drawRect(Color.White.copy(alpha = 0.85f), Offset(line / 2f, top), Size(size.width - line, h), style = Stroke(line))
+            val inner = size.width - inset * 2
+            drawRect(color.copy(alpha = 0.92f), Offset(inset, top + inset), Size(inner * fraction.coerceIn(0f, 1f), h - inset * 2))
         }
     }
 }

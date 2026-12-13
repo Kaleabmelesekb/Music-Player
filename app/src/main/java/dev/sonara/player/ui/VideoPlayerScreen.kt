@@ -155,7 +155,8 @@ private sealed interface Hud {
 }
 
 /** The look of subtitles, shared by the player's own and by loaded files. */
-class SubtitleStyle(size: Float, color: Int, background: Int, bottom: Float) {
+class SubtitleStyle(size: Float, color: Int, background: Int, bottom: Float, font: Int = 0) {
+    var font by mutableIntStateOf(font)
     var size by mutableFloatStateOf(size)
     var color by mutableIntStateOf(color)
     var background by mutableIntStateOf(background)
@@ -167,6 +168,7 @@ class SubtitleStyle(size: Float, color: Int, background: Int, bottom: Float) {
         s.putInt("sub_color", color)
         s.putInt("sub_bg", background)
         s.putFloat("sub_bottom", bottom)
+        s.putInt("sub_font", font)
     }
 
     companion object {
@@ -174,7 +176,7 @@ class SubtitleStyle(size: Float, color: Int, background: Int, bottom: Float) {
         val BackgroundNames = listOf("Outline", "Box", "None")
         fun load(): SubtitleStyle {
             val s = PlayerHub.store
-            return SubtitleStyle(s.getFloat("sub_size", 1f), s.getInt("sub_color", Colors[0]), s.getInt("sub_bg", 0), s.getFloat("sub_bottom", 0.08f))
+            return SubtitleStyle(s.getFloat("sub_size", 1f), s.getInt("sub_color", Colors[0]), s.getInt("sub_bg", 0), s.getFloat("sub_bottom", 0.08f), s.getInt("sub_font", 0))
         }
     }
 }
@@ -435,10 +437,11 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 }
                 v.subtitleView?.apply {
                     val fg = subStyle.color
+                    val face = SubFonts.typeface(subStyle.font)
                     when (subStyle.background) {
-                        1 -> setStyle(CaptionStyleCompat(fg, 0x99000000.toInt(), AColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_NONE, AColor.BLACK, null))
-                        2 -> setStyle(CaptionStyleCompat(fg, AColor.TRANSPARENT, AColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_NONE, AColor.BLACK, null))
-                        else -> setStyle(CaptionStyleCompat(fg, AColor.TRANSPARENT, AColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, AColor.BLACK, null))
+                        1 -> setStyle(CaptionStyleCompat(fg, 0x99000000.toInt(), AColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_NONE, AColor.BLACK, face))
+                        2 -> setStyle(CaptionStyleCompat(fg, AColor.TRANSPARENT, AColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_NONE, AColor.BLACK, face))
+                        else -> setStyle(CaptionStyleCompat(fg, AColor.TRANSPARENT, AColor.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, AColor.BLACK, face))
                     }
                     setFractionalTextSize(0.0533f * subStyle.size)
                     setBottomPaddingFraction(subStyle.bottom)
@@ -468,6 +471,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                         color = Color(subStyle.color),
                         style = TextStyle(
                             fontSize = (20 * subStyle.size).sp, lineHeight = (26 * subStyle.size).sp, fontWeight = FontWeight.SemiBold,
+                            fontFamily = SubFonts.family(subStyle.font),
                             shadow = if (subStyle.background == 0) Shadow(Color.Black, blurRadius = 8f) else null,
                         ),
                         modifier = Modifier
@@ -561,10 +565,29 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                         var bright = activity.brightness()
                         val slop = viewConfiguration.touchSlop
                         val startX = first.position.x
+                        // Subtitles on screen can be dragged up and down, and pinched bigger or smaller, right where they are.
+                        val subsOn = player.currentTracks.isTypeSelected(androidx.media3.common.C.TRACK_TYPE_TEXT) ||
+                            activity.externalSubs.getOrNull(activity.activeExternal) != null
+                        val subBase = heightPx * (1f - subStyle.bottom)
+                        fun inSubZone(y: Float) = subsOn && y in (subBase - heightPx * 0.22f)..(subBase + heightPx * 0.06f)
+                        var startSubSize = subStyle.size
                         while (true) {
                             val event = awaitPointerEvent()
                             val ch = event.changes
                             if (ch.none { it.pressed }) break
+                            if (ch.count { it.pressed } >= 2 && (axis == 5 || (axis != 3 && inSubZone(ch[0].position.y) && inSubZone(ch[1].position.y)))) {
+                                val dist = hypot(ch[0].position.x - ch[1].position.x, ch[0].position.y - ch[1].position.y)
+                                if (axis != 5) {
+                                    axis = 5
+                                    startDist = dist.coerceAtLeast(1f)
+                                    startSubSize = subStyle.size
+                                } else {
+                                    subStyle.size = ((startSubSize * dist / startDist).coerceIn(0.6f, 2.6f) * 20).roundToInt() / 20f
+                                    hud = Hud.Message("Subtitles ${(subStyle.size * 100).roundToInt()}%")
+                                }
+                                ch.forEach { it.consume() }
+                                continue
+                            }
                             if (vp.gZoom.v && ch.count { it.pressed } >= 2) {
                                 val p0 = ch[0].position
                                 val p1 = ch[1].position
@@ -590,13 +613,13 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                                 ch.forEach { it.consume() }
                                 continue
                             }
-                            if (axis == 3 || axis == -1) continue
+                            if (axis == 3 || axis == 5 || axis == -1) continue
                             val c = ch.first()
                             val d = c.positionChange()
                             dx += d.x
                             dy += d.y
                             if (axis == 0 && hypot(dx, dy) > slop * 2) {
-                                axis = if (abs(dx) > abs(dy)) 1 else 2
+                                axis = if (abs(dx) > abs(dy)) 1 else if (inSubZone(first.position.y)) 4 else 2
                                 if (axis == 1 && !vp.gSeek.v) axis = -1
                                 if (axis == 2 && !(if (startX < width / 2f) vp.gBright.v else vp.gVolume.v)) axis = -1
                             }
@@ -605,6 +628,11 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                                     val span = (vp.seekSpeed.v * 1000f * (width / ctx.resources.displayMetrics.xdpi)).toLong().coerceAtLeast(5_000L)
                                     seekTo = (seekFrom + (dx / width * span).toLong()).coerceIn(0L, maxOf(0L, player.duration))
                                     if (vp.showWhileSeeking.v) hud = Hud.Seek(seekTo, (seekTo - seekFrom) / 1000)
+                                    c.consume()
+                                }
+                                4 -> {
+                                    subStyle.bottom = (subStyle.bottom - d.y / heightPx).coerceIn(0f, 0.4f)
+                                    hud = Hud.Message("Subtitles ${(subStyle.bottom * 100).roundToInt()}% from the bottom")
                                     c.consume()
                                 }
                                 2 -> {
@@ -627,6 +655,7 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                             }
                         }
                         if (axis == 1) player.seekTo(seekTo)
+                        if (axis == 4 || axis == 5) subStyle.save()
                     }
                 },
         )
