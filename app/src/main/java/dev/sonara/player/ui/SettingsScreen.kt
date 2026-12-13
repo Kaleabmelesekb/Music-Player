@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -291,7 +292,7 @@ private fun AppearanceSettings() {
         Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        androidx.compose.foundation.lazy.itemsIndexed(SubFonts.names) { i, name ->
+        itemsIndexed(SubFonts.names) { i, name ->
             FilterChip(
                 selected = Look.font.v == i, onClick = { Look.font.v = i },
                 label = { Text(name, fontFamily = SubFonts.family(i)) },
