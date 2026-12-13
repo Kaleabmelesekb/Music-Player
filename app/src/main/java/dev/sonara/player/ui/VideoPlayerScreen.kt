@@ -415,10 +415,12 @@ fun VideoPlayerScreen(activity: VideoActivity) {
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // The picture. Pinch-zoom and pan are applied to this layer only, so the controls stay put.
-        androidx.compose.runtime.key(enhance) {
+        // A normal video surface cannot be flipped by the view system, so mirror, flip and Smart Enhance use a texture surface.
+        val useTexture = enhance || mirror || flip
+        androidx.compose.runtime.key(useTexture) {
         AndroidView(
             factory = { c ->
-                (if (enhance) android.view.LayoutInflater.from(c).inflate(dev.sonara.player.R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply {
+                (if (useTexture) android.view.LayoutInflater.from(c).inflate(dev.sonara.player.R.layout.player_texture, null) as PlayerView else PlayerView(c)).apply {
                     useController = false
                     this.player = PlayerHub.player
                     setKeepContentOnPlayerReset(true)
