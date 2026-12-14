@@ -22,7 +22,3 @@
 -dontwarn com.jsyn.**
 -dontwarn jcifs.**
 -dontwarn org.jaudiotagger.**
-
-# VLC engine
--keep class org.videolan.** { *; }
--dontwarn org.videolan.**

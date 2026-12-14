@@ -94,8 +94,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.7.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.7.1")
     implementation("androidx.media3:media3-exoplayer-midi:1.7.1")
-    // The VLC engine, for the files the built-in player has no reader for (LGPL).
-    implementation("org.videolan.android:libvlc-all:3.6.5")
     // FFmpeg software decoders: audio the phone lacks (AC3, E-AC3, DTS, TrueHD...) and video (H.264, HEVC incl. 10-bit,
     // VP8, VP9, AV1) for files the phone's own decoder cannot handle.
     implementation("io.github.anilbeesetti:nextlib-media3ext:1.7.1-0.9.0")

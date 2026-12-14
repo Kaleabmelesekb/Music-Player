@@ -141,11 +141,6 @@ class VideoActivity : ComponentActivity() {
                 finish()
                 return
             }
-            if (wantsVlc(items[start])) {
-                VlcSupport.start(this, items, start, PlayerHub.store.videoPosition(PlayerHub.videoIdOf(items[start].mediaId) ?: -1L))
-                finish()
-                return
-            }
             PlayerHub.playVideos(items, start)
         }
 
@@ -181,40 +176,12 @@ class VideoActivity : ComponentActivity() {
         // Another video was opened while this screen was up: start it.
         if (!intent.getBooleanExtra(EXTRA_RESUME, false)) {
             val (items, start) = buildQueue(intent)
-            if (items.isNotEmpty() && wantsVlc(items[start])) {
-                VlcSupport.start(this, items, start, 0L)
-                return
-            }
             if (items.isNotEmpty()) {
                 externalSubs.clear()
                 activeExternal = -1
                 PlayerHub.playVideos(items, start)
             }
         }
-    }
-
-    /** True when this video should go to the VLC engine from the start: the person asked for it, or the file is a kind only it can read. */
-    private fun wantsVlc(item: MediaItem): Boolean {
-        val mode = VlcSupport.mode()
-        if (mode == 2) return true
-        if (mode == 1) return false
-        val name = (item.mediaMetadata.title?.toString() ?: "") + " " + (item.localConfiguration?.uri?.lastPathSegment ?: "")
-        val ext = name.substringAfterLast('.', "").lowercase().trim()
-        return ext in VlcSupport.onlyHere
-    }
-
-    private var handedOver = false
-
-    /** Moves the current video, and the rest of the queue, to the VLC engine. */
-    fun playWithVlc() {
-        if (handedOver) return
-        handedOver = true
-        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
-        val at = player.currentMediaItemIndex
-        val pos = player.currentPosition
-        player.pause()
-        VlcSupport.start(this, items, at, pos)
-        finish()
     }
 
     // -- the queue -------------------------------------------------------------------------------------------
@@ -294,24 +261,7 @@ class VideoActivity : ComponentActivity() {
             if (state == Player.STATE_READY) errorText = null
         }
 
-        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
-            // A file whose picture the built-in player dropped or cannot decode: the second engine may know it.
-            if (VlcSupport.mode() != 0 || player.playbackState != Player.STATE_READY || !PlayerHub.ui.value.isVideo) return
-            val scheme = player.currentMediaItem?.localConfiguration?.uri?.scheme
-            if (scheme != "content" && scheme != "file") return
-            val hasPicture = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSupported(true) }
-            if (!hasPicture) playWithVlc()
-        }
-
         override fun onPlayerError(error: PlaybackException) {
-            if (VlcSupport.mode() != 1 && (
-                    error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
-                        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
-                    )
-            ) {
-                playWithVlc()
-                return
-            }
             val detail = "\n(${error.errorCodeName}" + (error.cause?.message?.let { ": ${it.take(160)}" } ?: "") + ")"
             errorText = when (error.errorCode) {
                 PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,

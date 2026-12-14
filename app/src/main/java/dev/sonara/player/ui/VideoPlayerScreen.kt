@@ -671,7 +671,6 @@ fun VideoPlayerScreen(activity: VideoActivity) {
                 Text(msg, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { activity.retry() }) { Text("Try again") }
-                    Button(onClick = { activity.playWithVlc() }) { Text("Play with VLC engine") }
                     if (player.hasNextMediaItem()) Button(onClick = { player.seekToNextMediaItem() }) { Text("Next video") }
                 }
             }
