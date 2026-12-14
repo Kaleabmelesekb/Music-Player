@@ -82,6 +82,8 @@ dependencies {
 
     // Installs the precompiled hot paths that Compose and the other libraries ship, so the app starts and scrolls faster.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // An old Fragment pulled in by the Cast libraries breaks the activity-result pickers in a release build.
+    implementation("androidx.fragment:fragment:1.8.5")
     implementation("androidx.media3:media3-exoplayer:1.7.1")
     implementation("androidx.media3:media3-session:1.7.1")
     implementation("androidx.media3:media3-common:1.7.1")
