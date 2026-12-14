@@ -17,13 +17,31 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // A release build is signed with the project's own key when CI provides one (SONARA_KEYSTORE and friends),
+    // and with the debug key otherwise so it still installs.
+    signingConfigs {
+        create("release") {
+            val path = System.getenv("SONARA_KEYSTORE")
+            if (path != null && file(path).exists()) {
+                storeFile = file(path)
+                storePassword = System.getenv("SONARA_KEY_PASS")
+                keyAlias = "sonara"
+                keyPassword = System.getenv("SONARA_KEY_PASS")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            val own = signingConfigs.getByName("release")
+            signingConfig = if (own.storeFile != null) own else signingConfigs.getByName("debug")
         }
     }
 
@@ -62,6 +80,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
+    // Installs the precompiled hot paths that Compose and the other libraries ship, so the app starts and scrolls faster.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.media3:media3-exoplayer:1.7.1")
     implementation("androidx.media3:media3-session:1.7.1")
     implementation("androidx.media3:media3-common:1.7.1")
