@@ -120,6 +120,12 @@
                 <data android:pathPattern=".*\\.MIDI" />
                 <data android:pathPattern=".*\\.caf" />
                 <data android:pathPattern=".*\\.CAF" />
+                <data android:pathPattern=".*\\.weba" />
+                <data android:pathPattern=".*\\.3ga" />
+                <data android:pathPattern=".*\\.mp1" />
+                <data android:pathPattern=".*\\.WEBA" />
+                <data android:pathPattern=".*\\.3GA" />
+                <data android:pathPattern=".*\\.MP1" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -182,6 +188,12 @@
                 <data android:pathPattern=".*\\.MIDI" />
                 <data android:pathPattern=".*\\.caf" />
                 <data android:pathPattern=".*\\.CAF" />
+                <data android:pathPattern=".*\\.weba" />
+                <data android:pathPattern=".*\\.3ga" />
+                <data android:pathPattern=".*\\.mp1" />
+                <data android:pathPattern=".*\\.WEBA" />
+                <data android:pathPattern=".*\\.3GA" />
+                <data android:pathPattern=".*\\.MP1" />
             </intent-filter>
         </activity>
 
