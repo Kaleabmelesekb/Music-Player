@@ -121,6 +121,16 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        Group("Video engine") {
+            var engine by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(dev.sonara.player.VlcSupport.mode()) }
+            ChipsRow(listOf(0 to "Automatic", 1 to "Built-in only", 2 to "VLC always"), engine) { engine = it; dev.sonara.player.VlcSupport.setMode(it) }
+            Text(
+                "Automatic uses the built-in player and switches to the VLC engine when a file can't be read or has no usable picture. The VLC engine has simpler controls.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+        }
+
         Group("Sound") {
             Row(
                 Modifier.fillMaxWidth().clickable { vm.go(dev.sonara.player.Route.Equalizer) }.padding(horizontal = 20.dp, vertical = 12.dp),

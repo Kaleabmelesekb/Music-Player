@@ -77,6 +77,12 @@ class MainActivity : ComponentActivity() {
             }
         } catch (_: Throwable) {
         }
+        if (name.substringAfterLast('.', "").lowercase() in VlcSupport.onlyHere) {
+            // A format the built-in player has no reader for: the VLC engine plays it.
+            VlcSupport.startOne(this, uri, name.substringBeforeLast('.'))
+            intent.action = null
+            return
+        }
         PlayerHub.playExternal(uri, name.substringBeforeLast('.'))
         intent.action = null // do not replay it after a rotation
     }

@@ -197,6 +197,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".VlcVideoActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.Sonara" />
+
         <!-- The video player: its own screen and player, and it can float in a small window. -->
         <activity
             android:name=".VideoActivity"
@@ -360,6 +367,110 @@
                 <data android:pathPattern=".*\\.MPD" />
                 <data android:pathPattern=".*\\.ismv" />
                 <data android:pathPattern=".*\\.ISMV" />
+            </intent-filter>
+                    <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.wmv" />
+                <data android:pathPattern=".*\\.WMV" />
+                <data android:pathPattern=".*\\.asf" />
+                <data android:pathPattern=".*\\.ASF" />
+                <data android:pathPattern=".*\\.wma" />
+                <data android:pathPattern=".*\\.WMA" />
+                <data android:pathPattern=".*\\.rm" />
+                <data android:pathPattern=".*\\.RM" />
+                <data android:pathPattern=".*\\.rmvb" />
+                <data android:pathPattern=".*\\.RMVB" />
+                <data android:pathPattern=".*\\.ra" />
+                <data android:pathPattern=".*\\.RA" />
+                <data android:pathPattern=".*\\.ape" />
+                <data android:pathPattern=".*\\.APE" />
+                <data android:pathPattern=".*\\.wv" />
+                <data android:pathPattern=".*\\.WV" />
+                <data android:pathPattern=".*\\.tta" />
+                <data android:pathPattern=".*\\.TTA" />
+                <data android:pathPattern=".*\\.mpc" />
+                <data android:pathPattern=".*\\.MPC" />
+                <data android:pathPattern=".*\\.dsf" />
+                <data android:pathPattern=".*\\.DSF" />
+                <data android:pathPattern=".*\\.dff" />
+                <data android:pathPattern=".*\\.DFF" />
+                <data android:pathPattern=".*\\.mod" />
+                <data android:pathPattern=".*\\.MOD" />
+                <data android:pathPattern=".*\\.s3m" />
+                <data android:pathPattern=".*\\.S3M" />
+                <data android:pathPattern=".*\\.it" />
+                <data android:pathPattern=".*\\.IT" />
+                <data android:pathPattern=".*\\.xm" />
+                <data android:pathPattern=".*\\.XM" />
+                <data android:pathPattern=".*\\.mtm" />
+                <data android:pathPattern=".*\\.MTM" />
+                <data android:pathPattern=".*\\.umx" />
+                <data android:pathPattern=".*\\.UMX" />
+                <data android:pathPattern=".*\\.voc" />
+                <data android:pathPattern=".*\\.VOC" />
+                <data android:pathPattern=".*\\.nut" />
+                <data android:pathPattern=".*\\.NUT" />
+                <data android:pathPattern=".*\\.pva" />
+                <data android:pathPattern=".*\\.PVA" />
+                <data android:pathPattern=".*\\.amv" />
+                <data android:pathPattern=".*\\.AMV" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.wmv" />
+                <data android:pathPattern=".*\\.WMV" />
+                <data android:pathPattern=".*\\.asf" />
+                <data android:pathPattern=".*\\.ASF" />
+                <data android:pathPattern=".*\\.wma" />
+                <data android:pathPattern=".*\\.WMA" />
+                <data android:pathPattern=".*\\.rm" />
+                <data android:pathPattern=".*\\.RM" />
+                <data android:pathPattern=".*\\.rmvb" />
+                <data android:pathPattern=".*\\.RMVB" />
+                <data android:pathPattern=".*\\.ra" />
+                <data android:pathPattern=".*\\.RA" />
+                <data android:pathPattern=".*\\.ape" />
+                <data android:pathPattern=".*\\.APE" />
+                <data android:pathPattern=".*\\.wv" />
+                <data android:pathPattern=".*\\.WV" />
+                <data android:pathPattern=".*\\.tta" />
+                <data android:pathPattern=".*\\.TTA" />
+                <data android:pathPattern=".*\\.mpc" />
+                <data android:pathPattern=".*\\.MPC" />
+                <data android:pathPattern=".*\\.dsf" />
+                <data android:pathPattern=".*\\.DSF" />
+                <data android:pathPattern=".*\\.dff" />
+                <data android:pathPattern=".*\\.DFF" />
+                <data android:pathPattern=".*\\.mod" />
+                <data android:pathPattern=".*\\.MOD" />
+                <data android:pathPattern=".*\\.s3m" />
+                <data android:pathPattern=".*\\.S3M" />
+                <data android:pathPattern=".*\\.it" />
+                <data android:pathPattern=".*\\.IT" />
+                <data android:pathPattern=".*\\.xm" />
+                <data android:pathPattern=".*\\.XM" />
+                <data android:pathPattern=".*\\.mtm" />
+                <data android:pathPattern=".*\\.MTM" />
+                <data android:pathPattern=".*\\.umx" />
+                <data android:pathPattern=".*\\.UMX" />
+                <data android:pathPattern=".*\\.voc" />
+                <data android:pathPattern=".*\\.VOC" />
+                <data android:pathPattern=".*\\.nut" />
+                <data android:pathPattern=".*\\.NUT" />
+                <data android:pathPattern=".*\\.pva" />
+                <data android:pathPattern=".*\\.PVA" />
+                <data android:pathPattern=".*\\.amv" />
+                <data android:pathPattern=".*\\.AMV" />
             </intent-filter>
         </activity>
 
