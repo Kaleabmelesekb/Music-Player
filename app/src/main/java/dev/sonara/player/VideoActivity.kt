@@ -115,6 +115,7 @@ class VideoActivity : ComponentActivity() {
     private var autoPip = true
     private var enhancer: LoudnessEnhancer? = null
     private var finishedForGood = false
+    private var probedFor: String? = null
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -259,6 +260,39 @@ class VideoActivity : ComponentActivity() {
                 PlayerHub.store.markWatched(id)
             }
             if (state == Player.STATE_READY) errorText = null
+        }
+
+        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            if (player.playbackState != Player.STATE_READY) return
+            val item = player.currentMediaItem ?: return
+            val uri = item.localConfiguration?.uri ?: return
+            if (uri.scheme != "content" && uri.scheme != "file") return
+            if (probedFor == item.mediaId) return
+            val hasPicture = tracks.groups.any { it.type == C.TRACK_TYPE_VIDEO && it.isSupported(true) }
+            val hasSound = tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO && it.isSupported(true) }
+            if (hasPicture && hasSound) return
+            probedFor = item.mediaId
+            // Something in the file is not playing: look in its header for what it is, and say so.
+            lifecycleScope.launch {
+                val streams = withContext(Dispatchers.IO) {
+                    try {
+                        contentResolver.openInputStream(uri)?.use { dev.sonara.player.data.AviProbe.read(it) } ?: emptyList()
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
+                }
+                val video = streams.firstOrNull { it.video }
+                val audio = streams.firstOrNull { !it.video }
+                val parts = buildList {
+                    if (!hasPicture && video != null) add("picture: ${video.name} (${video.code})")
+                    if (!hasSound && audio != null) add("sound: ${audio.name} (${audio.code})")
+                }
+                if (parts.isNotEmpty()) {
+                    Toast.makeText(this@VideoActivity, "This phone can't play this file's " + parts.joinToString(" and "), Toast.LENGTH_LONG).show()
+                } else if (!hasPicture && streams.isNotEmpty()) {
+                    Toast.makeText(this@VideoActivity, "No usable picture in this file", Toast.LENGTH_LONG).show()
+                }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
