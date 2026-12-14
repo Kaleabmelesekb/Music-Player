@@ -154,6 +154,7 @@ object PlayerHub {
 
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
             checkSoftwareLoad(tracks)
+            reportUnsupported(tracks)
             applyRendererMode()
             watchSoftware()
         }
@@ -246,6 +247,22 @@ object PlayerHub {
     }
 
     /** Software decoding of very large pictures cannot keep up and starves the sound, so those stay on the phone's decoder. */
+    private var reportedFor: String? = null
+
+    /** Says which part of a file this phone cannot play (for example the video codec of an old AVI), instead of failing quietly. */
+    private fun reportUnsupported(tracks: androidx.media3.common.Tracks) {
+        val item = player.currentMediaItem?.mediaId ?: return
+        if (reportedFor == item) return
+        val bad = tracks.groups.filter { !it.isSupported(true) && (it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO) }
+        if (bad.isEmpty()) return
+        reportedFor = item
+        val names = bad.joinToString(", ") { g ->
+            val f = g.getTrackFormat(0)
+            (if (g.type == C.TRACK_TYPE_VIDEO) "video " else "audio ") + (f.sampleMimeType ?: f.codecs ?: "unknown")
+        }
+        notice("Can't play: $names")
+    }
+
     private fun checkSoftwareLoad(tracks: androidx.media3.common.Tracks) {
         if (decoderMode != 2 || softwareFallback || ffmpegOff) return
         val big = tracks.groups.any { g ->

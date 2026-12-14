@@ -262,14 +262,18 @@ class VideoActivity : ComponentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val detail = "\n(${error.errorCodeName}" + (error.cause?.message?.let { ": ${it.take(160)}" } ?: "") + ")"
             errorText = when (error.errorCode) {
                 PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
                 PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                PlaybackException.ERROR_CODE_DECODING_FAILED -> "This video's format is not supported on this phone."
+                PlaybackException.ERROR_CODE_DECODING_FAILED -> "This video's format is not supported on this phone.$detail"
                 PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "The file is gone."
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Can't reach the stream. Check your connection."
-                else -> "This video can't be played."
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED -> "Sonara can't read this file's container.$detail"
+                else -> "This video can't be played.$detail"
             }
         }
 
