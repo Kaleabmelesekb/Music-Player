@@ -237,7 +237,7 @@ fun NowPlayingScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                                     },
                                 )
                                 androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Equalizer") },
+                                    text = { Text("8D, effects and equalizer") },
                                     onClick = { menu = false; vm.nowPlayingOpen = false; vm.go(Route.Equalizer) },
                                 )
                                 androidx.compose.material3.DropdownMenuItem(

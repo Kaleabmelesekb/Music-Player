@@ -7,6 +7,40 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
+/**
+ * The one-tap effects. [speed] and [pitch] are applied by the player, the rest by [StudioDsp]. An effect with a
+ * [roomMix] above zero brings its own reverb, unless the studio reverb is already on.
+ */
+enum class SoundFx(
+    val label: String,
+    val speed: Float = 1f,
+    val pitch: Float = 1f,
+    val roomMix: Float = 0f,
+    val roomSize: Float = 1f,
+    val roomDecay: Float = 1.8f,
+) {
+    OFF("Off"),
+    EIGHT_D("8D audio", roomMix = 0.14f, roomSize = 1.2f, roomDecay = 1.6f),
+    SIXTEEN_D("16D audio", roomMix = 0.14f, roomSize = 1.2f, roomDecay = 1.6f),
+    SLOWED("Slowed + reverb", speed = 0.85f, pitch = 0.85f, roomMix = 0.32f, roomSize = 1.6f, roomDecay = 3.5f),
+    NIGHTCORE("Nightcore", speed = 1.25f, pitch = 1.25f),
+    SPED_UP("Sped up", speed = 1.25f),
+    VAPORWAVE("Vaporwave", speed = 0.8f, pitch = 0.8f, roomMix = 0.25f, roomSize = 1.4f, roomDecay = 2.8f),
+    LOFI("Lo-fi"),
+    UNDERWATER("Underwater", roomMix = 0.18f),
+    RADIO("Old radio"),
+    KARAOKE("Karaoke"),
+    ECHO("Echo"),
+    WIDE("Wide stereo"),
+    CHIPMUNK("Chipmunk", pitch = 1.5f),
+    DEEP("Deep voice", pitch = 0.75f);
+
+    val changesSpeed: Boolean get() = speed != 1f || pitch != 1f
+
+    /** 8D and 16D move the sound around the head, so they have speed and strength controls. */
+    val rotates: Boolean get() = this == EIGHT_D || this == SIXTEEN_D
+}
+
 /** Everything the studio sound can be set to. Plain numbers, so it is saved and tested without Android. */
 data class StudioSettings(
     val eqOn: Boolean = false,
@@ -28,6 +62,11 @@ data class StudioSettings(
     val lowCutHz: Float = 100f,
     /** 0 is mono, 1 is full stereo spread. */
     val width: Float = 1f,
+    val fx: SoundFx = SoundFx.OFF,
+    /** Seconds for the 8D sound to go once around the head. */
+    val orbitSec: Float = 8f,
+    /** How strongly 8D moves the sound, 0 to 1. */
+    val depth: Float = 1f,
 )
 
 /**
@@ -37,7 +76,8 @@ data class StudioSettings(
  * eight parallel damped comb filters feeding four allpass filters per side, with a pre-delay in front, a low cut on
  * the tail and a stereo width control. Size, decay and damping change the filters' lengths and feedback live.
  */
-class StudioDsp(private val rate: Int, private val channels: Int) {
+class StudioDsp(private val rate: Int, private val channels: Int, monoSource: Boolean = channels == 1) {
+    private val space = SpatialFx(rate, monoSource)
     companion object {
         val BANDS_HZ = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
         private const val Q = 1.1
@@ -87,9 +127,21 @@ class StudioDsp(private val rate: Int, private val channels: Int) {
         for (side in allpasses) for (a in side) { a.buf.fill(0f); a.idx = 0 }
         preBuf.fill(0f); preIdx = 0
         hpX.fill(0f); hpY.fill(0f)
+        space.reset()
     }
 
-    fun apply(s: StudioSettings) {
+    fun apply(settings: StudioSettings) {
+        val fx = settings.fx
+        // the effect's own room is used only when the person has not set up a reverb themselves
+        val s = if (!settings.reverbOn && fx.roomMix > 0f) {
+            settings.copy(
+                reverbOn = true, mix = fx.roomMix, size = fx.roomSize, decay = fx.roomDecay,
+                preDelayMs = 20f, damping = 0.5f, lowCutHz = 150f, width = 1f,
+            )
+        } else {
+            settings
+        }
+        space.apply(fx, s.orbitSec, s.depth)
         // equaliser
         anyBand = false
         for (i in 0 until nb) {
@@ -161,6 +213,8 @@ class StudioDsp(private val rate: Int, private val channels: Int) {
                 }
             }
         }
+        // the moving effects need two ears, so mono output (never used by the player) goes without them
+        if (ch == 2) space.process(x, frames)
         if (wetOn) {
             for (f in 0 until frames) {
                 val l = x[f * ch]

@@ -3,6 +3,8 @@ package dev.sonara.player.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sonara.player.MusicViewModel
 import dev.sonara.player.player.PlayerHub
+import dev.sonara.player.player.SoundFx
 import dev.sonara.player.player.Studio
 import dev.sonara.player.player.StudioDsp
 import kotlin.math.roundToInt
@@ -59,9 +62,11 @@ fun EqualizerScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.back() }) { Icon(Icons.Rounded.ArrowBack, "Back") }
             Text("Sound", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = { fx.reset() }, enabled = eq.available) { Text("Reset") }
+            TextButton(onClick = { fx.reset(); PlayerHub.pickFx(SoundFx.OFF) }) { Text("Reset") }
         }
 
+        EffectsCard()
+        Spacer(Modifier.height(14.dp))
         StudioEqCard()
         Spacer(Modifier.height(14.dp))
         StudioReverbCard()
@@ -236,6 +241,39 @@ private fun StudioSlider(label: String, value: Float, range: ClosedFloatingPoint
             Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ThinSlider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range, enabled = enabled)
+    }
+}
+
+/** The one-tap effects people know from online edits: 8D, slowed + reverb, nightcore and the rest. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EffectsCard() {
+    val s by Studio.state.collectAsStateWithLifecycle()
+    Card(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Effects", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "One tap. Wear headphones for 8D and 16D.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoundFx.entries.forEach { fx ->
+                    FilterChip(selected = s.fx == fx, onClick = { PlayerHub.pickFx(fx) }, label = { Text(fx.label) })
+                }
+            }
+            if (s.fx.rotates) {
+                StudioSlider("Time for one circle", s.orbitSec, 3f..20f, "%.1f s".format(s.orbitSec), true) { v ->
+                    Studio.update { it.copy(orbitSec = v) }
+                }
+                StudioSlider("Strength", s.depth, 0f..1f, "${(s.depth * 100).roundToInt()}%", true) { v ->
+                    Studio.update { it.copy(depth = v) }
+                }
+            }
+        }
     }
 }
 

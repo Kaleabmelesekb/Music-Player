@@ -824,6 +824,22 @@ object PlayerHub {
         store.putFloat("pitch", pt)
     }
 
+    /**
+     * Switches the one-tap effect. Effects such as Nightcore also set the music's speed and pitch, and leaving one
+     * puts them back to normal. A video keeps its own speed, so only the saved music speed changes then.
+     */
+    fun pickFx(fx: SoundFx) {
+        val old = Studio.state.value.fx
+        Studio.update { it.copy(fx = fx) }
+        if (!fx.changesSpeed && !old.changesSpeed) return
+        if (source == "Video") {
+            store.putFloat("speed", fx.speed)
+            store.putFloat("pitch", fx.pitch)
+        } else {
+            setSpeedPitch(fx.speed, fx.pitch)
+        }
+    }
+
     // -- sleep timer -----------------------------------------------------------------------------------------
 
     fun sleepAfter(minutes: Int, finishMedia: Boolean = false) {

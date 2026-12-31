@@ -426,6 +426,10 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
                 Text("Not on this phone", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
             }
             val st by dev.sonara.player.player.Studio.state.collectAsState()
+            // effects that change the speed are left to the music screen; a video has its own speed control
+            val videoFx = dev.sonara.player.player.SoundFx.entries.filter { !it.changesSpeed }
+            PanelHeading("Effects")
+            ChipRow(videoFx.map { it.label }, videoFx.indexOf(st.fx)) { i -> dev.sonara.player.player.PlayerHub.pickFx(videoFx[i]) }
             PanelHeading("Studio equalizer")
             ChipRow(
                 listOf("Off") + dev.sonara.player.player.Studio.eqPresets.map { it.name },
@@ -445,8 +449,8 @@ fun AudioFxPanel(startTab: Int, onClose: () -> Unit) {
                 Text("Decay  %.1f s".format(st.decay), color = Color.White, fontSize = 15.sp)
                 ThinSlider(value = st.decay, onValueChange = { v -> dev.sonara.player.player.Studio.update { it.copy(decay = v) } }, valueRange = 0.2f..8f)
             }
-            Text("Every control: Now Playing menu → Equalizer.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
-            TextButton(onClick = { fx.reset() }) { Text("Reset") }
+            Text("Every control: Now Playing menu → 8D, effects and equalizer.", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+            TextButton(onClick = { fx.reset(); dev.sonara.player.player.PlayerHub.pickFx(dev.sonara.player.player.SoundFx.OFF) }) { Text("Reset") }
         }
     }
 }

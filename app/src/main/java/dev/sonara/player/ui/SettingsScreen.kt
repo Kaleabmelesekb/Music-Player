@@ -127,9 +127,9 @@ fun SettingsScreen(vm: MusicViewModel, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Studio equalizer and reverb", style = MaterialTheme.typography.bodyLarge)
+                    Text("Effects, equalizer and reverb", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "10 precise bands and room reverb with size, decay, pre-delay and more.",
+                        "8D audio, slowed + reverb, nightcore and more, plus 10 precise bands and room reverb.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

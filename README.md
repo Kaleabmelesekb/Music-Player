@@ -45,6 +45,7 @@ The feature set comes from studying the best players and what their users compla
 
 **Sound**
 - Equalizer with presets, bass boost, virtualizer and loudness boost
+- One-tap effects: 8D and 16D audio (best on headphones), slowed + reverb, nightcore, sped up, vaporwave, lo-fi, underwater, old radio, karaoke (lowers centred vocals on stereo songs), echo, wide stereo, chipmunk and deep voice
 
 **Look**
 - Dark, AMOLED black, light or system theme, eight accent colours or Material You wallpaper colours (Android 12+)

@@ -64,6 +64,10 @@ object Studio {
                 mix = p[3].toFloat(), size = p[4].toFloat(), decay = p[5].toFloat(), preDelayMs = p[6].toFloat(),
                 damping = p[7].toFloat(), lowCutHz = p[8].toFloat(), width = p[9].toFloat(),
                 gains = List(d.gains.size) { i -> p.getOrNull(10 + i)?.toFloatOrNull() ?: 0f },
+                // added after the first version, so older saved lines end before these
+                fx = SoundFx.entries.firstOrNull { it.name == p.getOrNull(20) } ?: SoundFx.OFF,
+                orbitSec = p.getOrNull(21)?.toFloatOrNull() ?: d.orbitSec,
+                depth = p.getOrNull(22)?.toFloatOrNull() ?: d.depth,
             )
         } catch (_: Throwable) {
         }
@@ -76,6 +80,7 @@ object Studio {
             add(if (n.eqOn) "1" else "0"); add(n.preampDb); add(if (n.reverbOn) "1" else "0")
             add(n.mix); add(n.size); add(n.decay); add(n.preDelayMs); add(n.damping); add(n.lowCutHz); add(n.width)
             addAll(n.gains)
+            add(n.fx.name); add(n.orbitSec); add(n.depth)
         }.joinToString(",")
         store?.putString("studio_v1", line)
     }
@@ -97,7 +102,8 @@ object Studio {
 /**
  * Puts [Studio]'s equaliser and reverb into the player's audio path, so they work for songs and videos alike,
  * on speakers, headphones and Bluetooth. It always runs (switched off it just passes sound through) so turning it on
- * never restarts playback. It handles 16-bit and float stereo or mono; anything else goes by untouched.
+ * never restarts playback. It handles 16-bit and float stereo or mono (mono comes out as stereo, so 8D
+ * has two ears to move between); anything else goes by untouched.
  */
 @UnstableApi
 class StudioProcessor : BaseAudioProcessor() {
@@ -115,17 +121,17 @@ class StudioProcessor : BaseAudioProcessor() {
         }
         float = enc == C.ENCODING_PCM_FLOAT
         channels = inputAudioFormat.channelCount
-        dsp = StudioDsp(inputAudioFormat.sampleRate, channels)
+        dsp = StudioDsp(inputAudioFormat.sampleRate, 2, monoSource = channels == 1)
         applied = null
-        return inputAudioFormat
+        return AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, enc)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
-        val out = replaceOutputBuffer(size)
         val d = dsp
         if (d == null) {
+            val out = replaceOutputBuffer(size)
             out.put(inputBuffer)
             out.flip()
             return
@@ -136,15 +142,16 @@ class StudioProcessor : BaseAudioProcessor() {
             applied = now
         }
         val bytes = if (float) 4 else 2
-        val samples = size / bytes
-        val frames = samples / channels
+        val frames = size / (bytes * channels)
+        val samples = frames * 2
+        val out = replaceOutputBuffer(samples * bytes)
         if (scratch.size < samples) scratch = FloatArray(samples)
         inputBuffer.order(ByteOrder.nativeOrder())
         out.order(ByteOrder.nativeOrder())
-        if (float) {
-            for (i in 0 until samples) scratch[i] = inputBuffer.float
-        } else {
-            for (i in 0 until samples) scratch[i] = inputBuffer.short / 32768f
+        for (f in 0 until frames) {
+            val l = if (float) inputBuffer.float else inputBuffer.short / 32768f
+            scratch[f * 2] = l
+            scratch[f * 2 + 1] = if (channels == 1) l else if (float) inputBuffer.float else inputBuffer.short / 32768f
         }
         d.process(scratch, frames)
         if (float) {
@@ -152,8 +159,8 @@ class StudioProcessor : BaseAudioProcessor() {
         } else {
             for (i in 0 until samples) out.putShort((scratch[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort())
         }
-        // a half frame left over (never expected) is passed through as it came
-        while (inputBuffer.hasRemaining()) out.put(inputBuffer.get())
+        // a half frame left over is never expected; it is dropped so the output stays in whole stereo frames
+        inputBuffer.position(inputBuffer.limit())
         out.flip()
     }
 }
